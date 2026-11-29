@@ -172,6 +172,17 @@ def add_slice():
     return jsonify(ok=True, id=sid)
 
 
+@app.post("/api/slices/namen")
+def slice_names():
+    """Objectnamen die bambu_export.py later nastuurt: {"namen": {"189": "Death rune"}}."""
+    d = body()
+    if not isinstance(d.get("namen"), dict):
+        return jsonify(error="namen ontbreekt"), 400
+    with LOCK:
+        n = store.set_object_names(d["namen"])
+    return jsonify(ok=True, bijgewerkt=n)
+
+
 @app.delete("/api/slices/<int:sid>")
 def delete_slice(sid):
     with LOCK:

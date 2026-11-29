@@ -206,6 +206,28 @@ class Store:
                 seen[fp] = (r["id"], d)
         self.db.commit()
 
+    def set_object_names(self, namen):
+        """Objectnamen nasturen (bambu_export.py vindt ze pas na Print/Verzenden).
+        Werkt slices bij waarvan alle object-id's in `namen` staan."""
+        namen = {str(k): v for k, v in (namen or {}).items() if v}
+        n = 0
+        for r in self.db.execute("SELECT id, data FROM slices").fetchall():
+            d = json.loads(r["data"])
+            objs = d.get("objecten") or []
+            if not objs or not all(str(o.get("id")) in namen for o in objs):
+                continue
+            changed = False
+            for o in objs:
+                if str(o.get("naam", "")).startswith("Object "):
+                    o["naam"] = namen[str(o["id"])]
+                    changed = True
+            if changed:
+                self.db.execute("UPDATE slices SET data=? WHERE id=?",
+                                (json.dumps(d, ensure_ascii=False), r["id"]))
+                n += 1
+        self.db.commit()
+        return n
+
     def delete_slice(self, sid):
         self.db.execute("DELETE FROM slices WHERE id=?", (sid,))
         self.db.commit()

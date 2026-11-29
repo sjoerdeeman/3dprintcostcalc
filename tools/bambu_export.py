@@ -29,6 +29,7 @@ import math
 import os
 import re
 import sys
+import time
 import traceback
 import urllib.request
 from datetime import datetime
@@ -249,10 +250,30 @@ def _names_from_text(name, text, names):
         names.setdefault(oid, nm)
 
 
+def names_from_file(p):
+    """id -> objectnaam uit één .3mf (zip) of configbestand."""
+    import zipfile
+    names = {}
+    try:
+        if p.suffix.lower() == ".3mf":
+            if p.stat().st_size > 300_000_000:
+                return names
+            with zipfile.ZipFile(p) as z:
+                for m in z.namelist():
+                    ml = m.lower()
+                    if ml.endswith(("model_settings.config", "slice_info.config")) or \
+                       (ml.startswith("metadata/plate_") and ml.endswith(".json")):
+                        _names_from_text(m, z.read(m).decode("utf-8", "replace"), names)
+        elif p.stat().st_size <= 20_000_000:
+            _names_from_text(p.name, p.read_text(encoding="utf-8", errors="replace"), names)
+    except (OSError, zipfile.BadZipFile, KeyError):
+        pass
+    return names
+
+
 def names_from_neighbours(gcode_path):
     """Zoek objectnamen (label-id -> naam) naast de tijdelijke G-code. Bambu Studio zet
     daar o.a. .3mf-bestanden (zip) met Metadata/model_settings.config en slice_info.config."""
-    import zipfile
     names = {}
     folder = Path(gcode_path).parent
     files = []
@@ -264,22 +285,8 @@ def names_from_neighbours(gcode_path):
             pass
     files.sort(key=lambda p: p.stat().st_mtime, reverse=True)       # nieuwste eerst
     for p in files[:30]:
-        try:
-            if p.suffix.lower() == ".3mf":
-                if p.stat().st_size > 300_000_000:
-                    continue
-                with zipfile.ZipFile(p) as z:
-                    for m in z.namelist():
-                        ml = m.lower()
-                        if ml.endswith(("model_settings.config", "slice_info.config")) or \
-                           (ml.startswith("metadata/plate_") and ml.endswith(".json")):
-                            _names_from_text(m, z.read(m).decode("utf-8", "replace"), names)
-            else:
-                if p.stat().st_size > 20_000_000:
-                    continue
-                _names_from_text(p.name, p.read_text(encoding="utf-8", errors="replace"), names)
-        except (OSError, zipfile.BadZipFile, KeyError):
-            continue
+        for k, v in names_from_file(p).items():
+            names.setdefault(k, v)
     return names
 
 
@@ -511,6 +518,142 @@ def send_to_server(record, out_dir, name):
             break
 
 
+# ---------------------------------------------------------------- namen nasturen
+#
+# Bambu Studio schrijft de objectnamen (slice_info.config met identify_id + naam) pas
+# naar schijf als je op Print/Verzenden of "Export plate sliced file" drukt, dus NA dit
+# script. Ontbreken de namen, dan start er een stil achtergrondproces dat maximaal
+# WACHT_UREN wacht op zo'n .3mf met dezelfde object-nummers en de namen dan nastuurt.
+
+WACHT_UREN = 6
+
+
+def _open_file(out_dir):
+    return out_dir / "_namen_open.json"
+
+
+def _load_open(out_dir):
+    try:
+        return json.loads(_open_file(out_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _save_open(out_dir, items):
+    _open_file(out_dir).write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _watch_dirs(gcode_path):
+    dirs = []
+    tmp = os.environ.get("TEMP") or os.environ.get("TMP")
+    if tmp:
+        dirs.append((Path(tmp) / "bamboo_model", True))
+    for p in Path(gcode_path).parents:
+        if p.name.lower() == "bamboo_model":
+            dirs.append((p, True))
+            break
+    home = Path.home()
+    for sub in ("Desktop", "Downloads", "Documents", "Bureaublad", "OneDrive/Desktop", "OneDrive/Documents"):
+        dirs.append((home / sub, False))
+    return dirs
+
+
+def start_name_watcher(out_dir, slice_file, record):
+    ids = [o["id"] for o in record.get("objecten", []) if o["naam"].startswith("Object ")]
+    if not ids:
+        return
+    items = [i for i in _load_open(out_dir) if i.get("slice") != str(slice_file)]
+    items.append({"slice": str(slice_file), "ids": [o["id"] for o in record["objecten"]],
+                  "gcode": record.get("gcode_bestand"), "sinds": time.time()})
+    _save_open(out_dir, items)
+    beat = out_dir / "_namen_wachter.alive"
+    if beat.exists() and time.time() - beat.stat().st_mtime < 30:
+        return                                      # wachter draait al
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    exe = pyw if pyw.exists() else exe
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED | NEW_GROUP | NO_WINDOW
+    import subprocess
+    subprocess.Popen([str(exe), str(Path(__file__).resolve()), "--wacht-namen", "--out", str(out_dir)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=True, **kw)
+
+
+def _post_names(namen):
+    if not SERVER_URL:
+        return True
+    req = urllib.request.Request(
+        SERVER_URL.rstrip("/") + "/api/slices/namen",
+        data=json.dumps({"namen": namen}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return r.status == 200
+
+
+def name_watcher(out_dir):
+    beat = out_dir / "_namen_wachter.alive"
+    cache = {}                                       # (pad, mtime) -> namen
+    while True:
+        beat.write_text(str(os.getpid()))
+        items = [i for i in _load_open(out_dir) if time.time() - i.get("sinds", 0) < WACHT_UREN * 3600]
+        if not items:
+            break
+        dirs = {}
+        for it in items:
+            for d, rec in _watch_dirs(it.get("gcode") or ""):
+                dirs[str(d)] = (d, rec)
+        oldest = min(i["sinds"] for i in items) - 60
+        files = []
+        for d, rec in dirs.values():
+            try:
+                it_ = d.rglob("*.3mf") if rec else d.glob("*.3mf")
+                files += [p for p in it_ if p.stat().st_mtime >= oldest]
+            except OSError:
+                pass
+        found = {}
+        for p in files:
+            try:
+                key = (str(p), p.stat().st_mtime)
+            except OSError:
+                continue
+            if key not in cache:
+                cache[key] = names_from_file(p)
+            found[key] = cache[key]
+        done = []
+        for it in items:
+            for (path, mtime), namen in found.items():
+                if mtime < it["sinds"] - 60 or not namen or not all(i in namen for i in it["ids"]):
+                    continue
+                sub = {i: namen[i] for i in it["ids"]}
+                try:
+                    sf = Path(it["slice"])
+                    rec = json.loads(sf.read_text(encoding="utf-8"))
+                    for o in rec.get("objecten", []):
+                        if o["id"] in sub and o["naam"].startswith("Object "):
+                            o["naam"] = sub[o["id"]]
+                    rec["namen_uit"] = path
+                    sf.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+                except (OSError, ValueError):
+                    pass
+                try:
+                    if _post_names(sub):
+                        done.append(it["slice"])
+                except Exception:
+                    pass                             # server uit: volgende ronde opnieuw
+                break
+        # opnieuw inlezen: er kan intussen een nieuwe slice bij gekomen zijn
+        cur = _load_open(out_dir)
+        _save_open(out_dir, [i for i in cur if i["slice"] not in done
+                             and time.time() - i.get("sinds", 0) < WACHT_UREN * 3600])
+        time.sleep(5)
+    try:
+        beat.unlink()
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv):
@@ -520,6 +663,14 @@ def main(argv):
         i = args.index("--out")
         out_dir = Path(args[i + 1])
         del args[i:i + 2]
+    if "--wacht-namen" in args:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            name_watcher(out_dir)
+        except Exception:
+            with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:
+                f.write(f"--- {datetime.now().isoformat()} naamwachter\n{traceback.format_exc()}\n")
+        return 0
     if not args:
         print("Gebruik: bambu_export.py [--out MAP] <gcode-bestand>")
         return 0
@@ -540,6 +691,7 @@ def main(argv):
         with open(out_dir / "prints.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         send_to_server(record, out_dir, name)
+        start_name_watcher(out_dir, out_file, record)
     except Exception:
         with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:
             f.write(f"--- {datetime.now().isoformat()} {gcode_path}\n{traceback.format_exc()}\n")
