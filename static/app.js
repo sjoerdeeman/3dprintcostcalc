@@ -135,18 +135,13 @@ function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "") {
   const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
   const hex = /^#[0-9a-fA-F]{6}$/.test(kleur) ? kleur.toUpperCase() : "";
   const naam = kleurNaam || (hex && (state.settings.kleur_namen || {})[hex]) || "";
-  tr.innerHTML = `<td><input type="color" class="f-kleur" value="${hex || "#FFFFFF"}"></td>
+  tr.innerHTML = `<td>${hex ? `<span class="swatch" title="${hex}" style="background:${hex}"></span>` : ""}</td>
                   <td><input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"></td>
                   <td><input class="f-type" list="fil-names" value="${esc(first)}"></td>
                   <td><input class="f-gram" type="number" step="0.01" min="0" value="${gram}"></td>
                   <td><button class="x" title="Verwijderen">✕</button></td>`;
   tr.dataset.kleur = hex;
   $(".x", tr).onclick = () => { tr.remove(); recalc(); };
-  $(".f-kleur", tr).addEventListener("input", (e) => {
-    tr.dataset.kleur = e.target.value.toUpperCase();
-    const known = (state.settings.kleur_namen || {})[tr.dataset.kleur];
-    if (known) $(".f-naam", tr).value = known;
-  });
   $(".f-naam", tr).addEventListener("change", (e) => saveKleurNaam(tr.dataset.kleur, e.target.value.trim()));
   $$(".f-type, .f-gram", tr).forEach(i => i.addEventListener("input", recalc));
   $("#fil-table tbody").appendChild(tr);

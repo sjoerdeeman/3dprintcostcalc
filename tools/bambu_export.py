@@ -282,9 +282,10 @@ def _bambu_window_title():
 
 def _clean_title(title):
     t = (title or "").strip()
-    for part in (" - Bambu Studio", "Bambu Studio - ", "Bambu Studio"):
-        t = t.replace(part, "")
+    t = re.sub(r"\s*-?\s*Bambu\s?Studio\s*-?\s*", " ", t, flags=re.I)
     t = t.strip(" *-")
+    if t.lower() in ("untitled", "naamloos", "nieuw project"):
+        return None
     for ext in (".gcode.3mf", ".3mf"):
         if t.lower().endswith(ext):
             t = t[: -len(ext)]
@@ -295,7 +296,7 @@ def project_name(gcode_path):
     """Projectnaam. Bambu Studio geeft het script alleen een tijdelijke naam
     (bijv. '.40520.2.gcode'), dus we lezen de titel van het Bambu Studio-venster."""
     name = _clean_title(_bambu_window_title())
-    if name and name.lower() not in ("untitled", "naamloos"):
+    if name:
         return name
     # Terugval: naam van het G-code-bestand, als dat geen tijdelijke naam is
     raw = Path((os.environ.get("SLIC3R_PP_OUTPUT_NAME") or "").replace("\\", "/")).name
