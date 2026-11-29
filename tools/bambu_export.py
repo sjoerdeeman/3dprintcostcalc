@@ -597,13 +597,33 @@ def start_name_watcher(out_dir, slice_file, record):
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
     exe = pyw if pyw.exists() else exe
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED | NEW_GROUP | NO_WINDOW
     import subprocess
-    subprocess.Popen([str(exe), str(Path(__file__).resolve()), "--wacht-namen", "--out", str(out_dir)],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     close_fds=True, **kw)
+    cmd = [str(exe), str(Path(__file__).resolve()), "--wacht-namen", "--out", str(out_dir)]
+    io = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    if os.name != "nt":
+        subprocess.Popen(cmd, start_new_session=True, **io)
+        return
+    base = 0x00000008 | 0x00000200 | 0x08000000      # DETACHED | NEW_GROUP | NO_WINDOW
+    try:
+        # BREAKAWAY: los van Bambu Studio, zodat het proces niet mee wordt afgesloten
+        subprocess.Popen(cmd, creationflags=base | 0x01000000, **io)
+        _log(out_dir, "wachter gestart (los van Bambu Studio)")
+    except OSError:
+        subprocess.Popen(cmd, creationflags=base, **io)
+        _log(out_dir, "wachter gestart (losmaken van Bambu Studio niet toegestaan)")
+
+
+def _log(out_dir, msg):
+    line = f"{datetime.now().isoformat(timespec='seconds')}  {msg}"
+    try:
+        print(line)
+    except Exception:
+        pass
+    try:
+        with open(out_dir / "namen_wachter.log", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
 
 
 def _post_names(namen):
@@ -620,6 +640,8 @@ def _post_names(namen):
 def name_watcher(out_dir):
     beat = out_dir / "_namen_wachter.alive"
     cache = {}                                       # (pad, mtime) -> namen
+    _log(out_dir, f"wachter actief (pid {os.getpid()}), open: {len(_load_open(out_dir))}")
+    fouten = {}
     while True:
         beat.write_text(str(os.getpid()))
         items = [i for i in _load_open(out_dir) if time.time() - i.get("sinds", 0) < WACHT_UREN * 3600]
@@ -671,14 +693,19 @@ def name_watcher(out_dir):
                 try:
                     if _post_names(sub):
                         done.append(it["slice"])
-                except Exception:
-                    pass                             # server uit: volgende ronde opnieuw
+                        _log(out_dir, f"namen verstuurd uit {path}: {sub}")
+                except Exception as e:               # server uit: volgende ronde opnieuw
+                    if fouten.get(it["slice"]) != str(e):
+                        fouten[it["slice"]] = str(e)
+                        _log(out_dir, f"namen gevonden in {path}, versturen mislukt "
+                                      f"({SERVER_URL}/api/slices/namen): {e}")
                 break
         # opnieuw inlezen: er kan intussen een nieuwe slice bij gekomen zijn
         cur = _load_open(out_dir)
         _save_open(out_dir, [i for i in cur if i["slice"] not in done
                              and time.time() - i.get("sinds", 0) < WACHT_UREN * 3600])
         time.sleep(5)
+    _log(out_dir, "wachter klaar, niets meer open")
     try:
         beat.unlink()
     except OSError:
