@@ -42,6 +42,8 @@ button.danger { background: #fff; color: var(--danger); border-color: var(--dang
 .box h3 { margin-top: 0; }
 .hidden { display: none !important; }
 .hint { color: var(--muted); font-size: 12.5px; }
+.slice-tip { margin: 8px 0 0; }
+.slice-tip.warn { color: var(--warn); background: #fdf4e7; border: 1px solid #f3d9b1; border-radius: 6px; padding: 6px 9px; }
 .warn { color: var(--warn); font-size: 13px; }
 table { border-collapse: collapse; width: 100%; }
 table.kv td, table.kv th { padding: 5px 0; }

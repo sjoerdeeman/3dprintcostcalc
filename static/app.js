@@ -324,6 +324,8 @@ async function applySlice(useSliceName) {
 }
 function renderObjecten(objs, afval) {
   sliceObjecten = objs || [];
+  // Geen namen ("Object 306")? Dan de tip opvallend maken: Ctrl+S in Bambu Studio vult ze aan.
+  $("#slice-tip").classList.toggle("warn", sliceObjecten.some(o => String(o.naam).startsWith("Object ")));
   $("#obj-box").classList.toggle("hidden", sliceObjecten.length < 1);
   $("#obj-table tbody").innerHTML = sliceObjecten.map(o => `
     <tr><td style="width:30px"><input type="checkbox" value="${esc(o.id)}"></td>
