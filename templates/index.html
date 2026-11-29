@@ -43,9 +43,14 @@
         <h2>Print</h2>
         <label>Productnaam <input id="naam" placeholder="bijv. Slayer helm sleutelhanger"></label>
         <div class="grid2">
-          <label>Printtijd hele plaat (min) <input id="print_min" type="number" step="0.1" min="0" value="0"></label>
-          <label>Stuks per plaat <input id="stuks_per_plaat" type="number" step="1" min="1" value="1"></label>
+          <label>Printtijd (min) <input id="print_min" type="number" step="0.1" min="0" value="0"></label>
+          <label>Eenheid
+            <select id="eenheid"><option value="stuk">Stuk</option><option value="set">Set (meerdere onderdelen)</option></select>
+          </label>
+          <label id="lbl-set" class="hidden">Onderdelen per set <input id="onderdelen_per_set" type="number" step="1" min="1" value="2"></label>
+          <label><span id="lbl-per-plaat">Stuks per plaat</span> <input id="stuks_per_plaat" type="number" step="1" min="1" value="1"></label>
         </div>
+        <p class="hint" id="set-hint"></p>
         <table class="edit" id="fil-table">
           <thead><tr><th style="width:44px">Kleur</th><th>Kleurnaam</th><th>Filament</th><th style="width:100px">Gram</th><th style="width:36px"></th></tr></thead>
           <tbody></tbody>
@@ -84,9 +89,9 @@
           <tr><td>Printer afschrijving (plaat)</td><td id="r-afschrijving"></td></tr>
           <tr><td>Foutmarge (plaat)</td><td id="r-foutmarge"></td></tr>
           <tr class="sub"><td>Totaal per plaat</td><td id="r-plaat"></td></tr>
-          <tr><td>Print per stuk</td><td id="r-perstuk"></td></tr>
-          <tr><td>Testprints per stuk</td><td id="r-test"></td></tr>
-          <tr class="big"><td>Kostprijs per stuk</td><td id="r-kostprijs"></td></tr>
+          <tr><td>Print per <span class="u">stuk</span></td><td id="r-perstuk"></td></tr>
+          <tr><td>Testprints per <span class="u">stuk</span></td><td id="r-test"></td></tr>
+          <tr class="big"><td>Kostprijs per <span class="u">stuk</span></td><td id="r-kostprijs"></td></tr>
         </table>
         <p id="r-warn" class="warn"></p>
       </div>
@@ -94,7 +99,7 @@
       <div class="card">
         <h2>Verkoop</h2>
         <div class="grid2">
-          <label>Aantal stuks <input id="aantal" type="number" min="1" value="1"></label>
+          <label>Aantal <span class="u-mv">stuks</span> <input id="aantal" type="number" min="1" value="1"></label>
           <div class="bottom">Totale kostprijs: <b id="r-kosten-totaal"></b></div>
         </div>
         <div class="grid2 split">
@@ -102,7 +107,7 @@
             <h3>A. Winstmarge invullen</h3>
             <label>Winst op kostprijs (%) <input id="winst_pct" type="number" step="1" value="25"></label>
             <table class="kv">
-              <tr><td>Prijs per stuk</td><td id="a-stuk"></td></tr>
+              <tr><td>Prijs per <span class="u">stuk</span></td><td id="a-stuk"></td></tr>
               <tr class="big"><td>Totaalprijs</td><td id="a-totaal"></td></tr>
               <tr><td>Winst</td><td id="a-winst"></td></tr>
             </table>
@@ -111,7 +116,7 @@
             <h3>B. Vaste prijs → hoeveel winst?</h3>
             <label>Totaalprijs voor dit aantal (€) <input id="vaste_prijs" type="number" step="0.01" min="0" value="0"></label>
             <table class="kv">
-              <tr><td>Prijs per stuk</td><td id="b-stuk"></td></tr>
+              <tr><td>Prijs per <span class="u">stuk</span></td><td id="b-stuk"></td></tr>
               <tr><td>Winst</td><td id="b-winst"></td></tr>
               <tr class="big"><td>Winst op kostprijs</td><td id="b-pct"></td></tr>
               <tr><td>Marge van verkoopprijs</td><td id="b-marge"></td></tr>

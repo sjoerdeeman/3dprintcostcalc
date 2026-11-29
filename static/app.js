@@ -127,7 +127,7 @@ $("#logo-file").onchange = async (e) => {
 $("#logo-del").onclick = async () => { await api("DELETE", "/api/logo"); await loadSettings(); };
 
 // ====================================================================== calculatie
-const calcFields = ["print_min", "stuks_per_plaat", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
+const calcFields = ["print_min", "stuks_per_plaat", "onderdelen_per_set", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
                     "testprint_min", "testprint_gram"];
 
 function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = false) {
@@ -158,6 +158,8 @@ function currentInput() {
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
   inp.zelf_ontworpen = $("#zelf_ontworpen").checked;
+  inp.eenheid = $("#eenheid").value;
+  inp.onderdelen_per_set = Math.max(1, Math.round(inp.onderdelen_per_set));
   return inp;
 }
 
@@ -174,6 +176,8 @@ function setInput(p) {
   state.productId = p.id || null;
   calcFields.forEach(k => { if (inp[k] !== undefined) $("#" + k).value = inp[k]; });
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
+  $("#eenheid").value = inp.eenheid || "stuk";
+  updateUnits();
   $("#ontwerp-fields").classList.toggle("hidden", !inp.zelf_ontworpen);
   $("#fil-table tbody").innerHTML = "";
   (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam, f.afval));
@@ -227,7 +231,7 @@ $("#fout-auto").onclick = () => {
   for (const [lim, p] of state.settings.foutmarge_staffel) { if (g <= lim) { v = p; break; } v = p; }
   $("#foutmarge_pct").value = v; recalc();
 };
-const EMPTY_INPUT = { print_min: 0, stuks_per_plaat: 1, foutmarge_pct: 0, ontwerp_min: 0, verwacht_aantal: 1,
+const EMPTY_INPUT = { print_min: 0, stuks_per_plaat: 1, eenheid: "stuk", onderdelen_per_set: 2, foutmarge_pct: 0, ontwerp_min: 0, verwacht_aantal: 1,
                       testprint_min: 0, testprint_gram: 0, zelf_ontworpen: false, filaments: [] };
 $("#calc-clear").onclick = () => setInput({ input: EMPTY_INPUT, aantal: 1, winst_pct: 25, vaste_prijs: 0, prijs_bron: "A" });
 
@@ -242,7 +246,7 @@ $("#save-product").onclick = async () => {
 $("#to-doc").onclick = async () => {
   await doCalc();
   if ($("#prijs_bron").value === "B" && !lastCalc.b) { toast("Vul bij B een totaalprijs in"); return; }
-  await addLineToDoc($("#naam").value.trim() || "Custom 3D print", lastCalc.aantal, lastCalc.prijs_per_stuk);
+  await addLineToDoc(omschrijving($("#naam").value.trim() || "Custom 3D print", currentInput()), lastCalc.aantal, lastCalc.prijs_per_stuk);
 };
 
 // ---------------------------------------------------------------------- slices
@@ -257,7 +261,45 @@ async function loadSlices(keep = true) {
   if (keep && prev && state.slices.some(s => String(s.id) === prev)) sel.value = prev;
 }
 $("#slice-refresh").onclick = () => loadSlices();
-let sliceObjecten = [];
+let sliceObjecten = [], lastSelCount = 0, opsHandmatig = false;
+function geselecteerd() { return $$("#obj-table input:checked").length; }
+function perPlaatVoor(n, eenheid, ops, fallback) {
+  if (!n) return fallback;                       // hele plaat: zelf invullen
+  if (n === 1) return 1;
+  return eenheid === "set" ? Math.max(1, Math.floor(n / Math.max(1, ops))) : n;
+}
+function updateUnits() {
+  const set = $("#eenheid").value === "set";
+  $("#lbl-set").classList.toggle("hidden", !set);
+  $("#lbl-per-plaat").textContent = set ? "Sets per plaat" : "Stuks per plaat";
+  $$(".u").forEach(e => e.textContent = set ? "set" : "stuk");
+  $$(".u-mv").forEach(e => e.textContent = set ? "sets" : "stuks");
+  const n = geselecteerd(), ops = Math.max(1, Math.round(num($("#onderdelen_per_set").value, 1)));
+  let hint = "";
+  if (n > 1) {
+    const per = num($("#stuks_per_plaat").value, 1);
+    hint = set ? `${n} objecten aangevinkt → ${per} ${per === 1 ? "set" : "sets"} van ${ops} per plaat`
+               : `${n} objecten aangevinkt → ${per} stuks per plaat`;
+    if (set && n % ops) hint += ` (${n % ops} onderdeel/onderdelen over)`;
+  } else if (set) hint = `Set van ${ops} onderdelen.`;
+  $("#set-hint").textContent = hint;
+}
+function unitChanged() {
+  const n = geselecteerd();
+  if (n > 1) $("#stuks_per_plaat").value = perPlaatVoor(n, $("#eenheid").value,
+                                                        Math.round(num($("#onderdelen_per_set").value, 1)), 1);
+  updateUnits(); recalc();
+}
+$("#eenheid").addEventListener("change", () => {
+  if ($("#eenheid").value === "set" && geselecteerd() > 1 && num($("#onderdelen_per_set").value) > geselecteerd())
+    $("#onderdelen_per_set").value = geselecteerd();
+  unitChanged();
+});
+$("#onderdelen_per_set").addEventListener("input", () => { opsHandmatig = true; unitChanged(); });
+$("#stuks_per_plaat").addEventListener("input", updateUnits);
+function omschrijving(naam, inp) {
+  return inp && inp.eenheid === "set" ? `${naam} (set van ${inp.onderdelen_per_set})` : naam;
+}
 async function applySlice(useSliceName) {
   const id = $("#slice-select").value; if (!id) return;
   const ids = $$("#obj-table input:checked").map(i => i.value);
@@ -265,8 +307,15 @@ async function applySlice(useSliceName) {
   const naam = ids.length ? j.naam : ($("#naam").value.trim() && !useSliceName ? $("#naam").value.trim() : (j.project || ""));
   const sel = sliceObjecten.filter(o => ids.includes(String(o.id)));
   const zelfde = sel.length > 1 && sel.every(o => o.naam === sel[0].naam);
-  const stuks = zelfde ? sel.length : (ids.length ? 1 : currentInput().stuks_per_plaat);
-  setInput({ naam, input: { ...currentInput(), ...j.input, stuks_per_plaat: stuks } });
+  const cur = currentInput();
+  let eenheid = cur.eenheid, ops = cur.onderdelen_per_set;
+  if (sel.length > 1 && !zelfde && (eenheid !== "set" || !opsHandmatig)) { eenheid = "set"; ops = sel.length; }
+  if (sel.length > 1 && zelfde && lastSelCount <= 1) eenheid = "stuk";
+  if (sel.length <= 1) eenheid = sel.length ? "stuk" : eenheid;
+  if (eenheid === "set" && ops > sel.length && sel.length > 1) ops = sel.length;
+  lastSelCount = sel.length;
+  const perPlaat = perPlaatVoor(sel.length, eenheid, ops, cur.stuks_per_plaat);
+  setInput({ naam, input: { ...cur, ...j.input, eenheid, onderdelen_per_set: ops, stuks_per_plaat: perPlaat } });
   state.productId = null;
   return j;
 }
@@ -287,7 +336,7 @@ $("#slice-use").onclick = async () => {
   const j = await applySlice(true);
   if (j) { renderObjecten(j.objecten, j.afval); toast("Slice geladen"); }
 };
-$("#slice-select").addEventListener("change", () => renderObjecten([]));
+$("#slice-select").addEventListener("change", () => { renderObjecten([]); lastSelCount = 0; opsHandmatig = false; });
 $("#slice-del").onclick = async () => {
   const id = $("#slice-select").value; if (!id || !confirm("Deze slice uit de lijst verwijderen?")) return;
   await api("DELETE", `/api/slices/${id}`); loadSlices(false);
@@ -300,12 +349,12 @@ async function loadProducts() {
   tb.innerHTML = state.products.length ? "" : `<tr><td colspan="6" class="hint">Nog geen producten opgeslagen.</td></tr>`;
   state.products.forEach(p => {
     const b = p.berekend, tr = document.createElement("tr");
-    tr.innerHTML = `<td>${esc(p.naam)}</td><td class="r">${euro(b.kost.kostprijs_per_stuk)}</td><td class="r">${b.aantal}</td>
+    tr.innerHTML = `<td>${esc(p.naam)}</td><td class="r">${euro(b.kost.kostprijs_per_stuk)}</td><td class="r">${b.aantal}${p.input && p.input.eenheid === "set" ? " sets" : ""}</td>
       <td class="r">${euro(b.prijs_per_stuk)}</td><td class="r">${pct(b.winst_pct)}</td>
       <td class="r"><button class="ghost" data-a="open">Openen</button> <button class="ghost" data-a="doc">+ Document</button>
       <button class="x" data-a="del" title="Verwijderen">✕</button></td>`;
     $("[data-a=open]", tr).onclick = () => { setInput(p); showTab("calc"); };
-    $("[data-a=doc]", tr).onclick = () => addLineToDoc(p.naam, b.aantal, b.prijs_per_stuk);
+    $("[data-a=doc]", tr).onclick = () => addLineToDoc(omschrijving(p.naam, p.input), b.aantal, b.prijs_per_stuk);
     $("[data-a=del]", tr).onclick = async () => {
       if (!confirm(`'${p.naam}' verwijderen?`)) return;
       await api("DELETE", `/api/products/${p.id}`); loadProducts();
@@ -395,7 +444,7 @@ $("#new-factuur").onclick = () => newDoc("factuur");
 $("#d-add-line").onclick = () => addDocLine();
 $("#d-add-prod").onclick = () => {
   const p = state.products[$("#d-prod").value]; if (!p) return;
-  addDocLine(p.naam, p.berekend.aantal, p.berekend.prijs_per_stuk);
+  addDocLine(omschrijving(p.naam, p.input), p.berekend.aantal, p.berekend.prijs_per_stuk);
 };
 
 async function saveDoc() {

@@ -21,7 +21,9 @@ class FilamentUse:
 @dataclass
 class CalcInput:
     print_min: float = 0.0              # printtijd van de hele plaat
-    stuks_per_plaat: int = 1            # aantal items op die plaat
+    stuks_per_plaat: int = 1            # aantal stuks óf sets op die plaat
+    eenheid: str = "stuk"               # "stuk" of "set"
+    onderdelen_per_set: int = 1         # alleen bij eenheid "set"
     filaments: list = field(default_factory=list)   # list[FilamentUse]
 
     # Optioneel: zelf ontworpen. De ontwerptijd is GEEN kostenpost; achteraf
