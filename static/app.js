@@ -152,8 +152,8 @@ $("#fil-add").onclick = () => { addFilRow(); recalc(); };
 function currentInput() {
   const inp = { filaments: $$("#fil-table tbody tr").map(tr => ({
     type: $(".f-type", tr).value.trim(), gram: num($(".f-gram", tr).value),
-    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), afval: tr.dataset.afval === "1",
-  })) };
+    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), afval: false,
+  })).concat(state.afval || []) };     // afval wordt niet getoond maar telt wel mee
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
@@ -180,8 +180,10 @@ function setInput(p) {
   updateUnits();
   $("#ontwerp-fields").classList.toggle("hidden", !inp.zelf_ontworpen);
   $("#fil-table tbody").innerHTML = "";
-  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam, f.afval));
-  if (!(inp.filaments || []).length) addFilRow();
+  state.afval = (inp.filaments || []).filter(f => f.afval);
+  const zichtbaar = (inp.filaments || []).filter(f => !f.afval);
+  zichtbaar.forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam));
+  if (!zichtbaar.length) addFilRow();
   if (p.aantal !== undefined) $("#aantal").value = p.aantal;
   if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;
   if (p.vaste_prijs !== undefined) $("#vaste_prijs").value = p.vaste_prijs;

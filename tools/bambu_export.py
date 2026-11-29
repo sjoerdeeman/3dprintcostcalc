@@ -221,46 +221,65 @@ def neighbour_files(gcode_path):
         return []
 
 
+def _names_from_text(name, text, names):
+    """Haal id -> objectnaam uit één configbestand (json/xml/config)."""
+    low = name.lower()
+    if low.endswith(".json"):
+        try:
+            def walk(o):
+                if isinstance(o, dict):
+                    oid = o.get("id", o.get("identify_id"))
+                    nm = o.get("name")
+                    if oid is not None and isinstance(nm, str) and nm:
+                        names.setdefault(str(oid), nm)
+                    for v in o.values():
+                        walk(v)
+                elif isinstance(o, list):
+                    for v in o:
+                        walk(v)
+            walk(json.loads(text))
+        except ValueError:
+            pass
+    if "<model_instance" in text:
+        for k, v in _names_from_model_settings(text).items():
+            names.setdefault(k, v)
+    for oid, nm in re.findall(r'identify_id="(\d+)"[^>]*?name="([^"]+)"', text):
+        names.setdefault(oid, nm)
+    for nm, oid in re.findall(r'name="([^"]+)"[^>]*?identify_id="(\d+)"', text):
+        names.setdefault(oid, nm)
+
+
 def names_from_neighbours(gcode_path):
-    """Zoek objectnamen (id -> naam) in de bestanden naast de tijdelijke G-code
-    (Bambu Studio zet daar o.a. plate_*.json en *.config)."""
+    """Zoek objectnamen (label-id -> naam) naast de tijdelijke G-code. Bambu Studio zet
+    daar o.a. .3mf-bestanden (zip) met Metadata/model_settings.config en slice_info.config."""
+    import zipfile
     names = {}
     folder = Path(gcode_path).parent
     files = []
     for d in (folder, folder.parent):
         try:
-            files += [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".json", ".config", ".xml", ".model")]
+            files += [p for p in d.iterdir() if p.is_file() and p.suffix.lower()
+                      in (".json", ".config", ".xml", ".3mf")]
         except OSError:
             pass
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)       # nieuwste eerst
     for p in files[:30]:
         try:
-            if p.stat().st_size > 20_000_000:
-                continue
-            text = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            if p.suffix.lower() == ".3mf":
+                if p.stat().st_size > 300_000_000:
+                    continue
+                with zipfile.ZipFile(p) as z:
+                    for m in z.namelist():
+                        ml = m.lower()
+                        if ml.endswith(("model_settings.config", "slice_info.config")) or \
+                           (ml.startswith("metadata/plate_") and ml.endswith(".json")):
+                            _names_from_text(m, z.read(m).decode("utf-8", "replace"), names)
+            else:
+                if p.stat().st_size > 20_000_000:
+                    continue
+                _names_from_text(p.name, p.read_text(encoding="utf-8", errors="replace"), names)
+        except (OSError, zipfile.BadZipFile, KeyError):
             continue
-        if p.suffix.lower() == ".json":
-            try:
-                def walk(o):
-                    if isinstance(o, dict):
-                        oid = o.get("id", o.get("identify_id"))
-                        nm = o.get("name")
-                        if oid is not None and isinstance(nm, str) and nm:
-                            names.setdefault(str(oid), nm)
-                        for v in o.values():
-                            walk(v)
-                    elif isinstance(o, list):
-                        for v in o:
-                            walk(v)
-                walk(json.loads(text))
-            except ValueError:
-                pass
-        if p.name.lower() == "model_settings.config" or "<model_instance" in text:
-            names.update({k: v for k, v in _names_from_model_settings(text).items() if k not in names})
-        for oid, nm in re.findall(r'identify_id="(\d+)"[^>]*?name="([^"]+)"', text):
-            names.setdefault(oid, nm)
-        for nm, oid in re.findall(r'name="([^"]+)"[^>]*?identify_id="(\d+)"', text):
-            names.setdefault(oid, nm)
     return names
 
 
