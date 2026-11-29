@@ -305,10 +305,13 @@ function omschrijving(naam, inp) {
 }
 async function applySlice(useSliceName) {
   const id = $("#slice-select").value; if (!id) return;
-  const ids = $$("#obj-table input:checked").map(i => i.value);
+  let ids = $$("#obj-table input:checked").map(i => i.value);
+  // Maar één object op de plaat: dat object is het product (naam van het object i.p.v. het project)
+  const sl = (state.slices || []).find(s => String(s.id) === id);
+  if (!ids.length && sl && (sl.objecten || []).length === 1) ids = [String(sl.objecten[0].id)];
   const j = await api("GET", `/api/slices/${id}/input` + (ids.length ? `?objecten=${ids.join(",")}` : ""));
   const naam = ids.length ? j.naam : ($("#naam").value.trim() && !useSliceName ? $("#naam").value.trim() : (j.project || ""));
-  const sel = sliceObjecten.filter(o => ids.includes(String(o.id)));
+  const sel = ((sl && sl.objecten) || sliceObjecten).filter(o => ids.includes(String(o.id)));
   const zelfde = sel.length > 1 && sel.every(o => o.naam === sel[0].naam);
   const cur = currentInput();
   let eenheid = cur.eenheid, ops = cur.onderdelen_per_set;
@@ -327,8 +330,12 @@ function renderObjecten(objs, afval) {
   // Geen namen ("Object 306")? Dan de tip opvallend maken: Ctrl+S in Bambu Studio vult ze aan.
   $("#slice-tip").classList.toggle("warn", sliceObjecten.some(o => String(o.naam).startsWith("Object ")));
   $("#obj-box").classList.toggle("hidden", sliceObjecten.length < 1);
+  // Eén object: geen vinkje nodig, dat object is het product
+  const enkel = sliceObjecten.length === 1;
+  $("#obj-titel").textContent = enkel ? "Object op de plaat" : "Objecten op de plaat";
+  $("#obj-uitleg").classList.toggle("hidden", enkel);
   $("#obj-table tbody").innerHTML = sliceObjecten.map(o => `
-    <tr><td style="width:30px"><input type="checkbox" value="${esc(o.id)}"></td>
+    <tr><td style="width:30px">${enkel ? "" : `<input type="checkbox" value="${esc(o.id)}">`}</td>
       <td>${esc(o.naam)}</td>
       <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
       <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("") +
@@ -356,7 +363,7 @@ function startNaamPoll() {
     const ids = $$("#obj-table input:checked").map(i => i.value);
     renderObjecten(s.objecten, s.overig || []);
     $$("#obj-table input").forEach(i => { i.checked = ids.includes(i.value); });
-    if (ids.length) await applySlice(false);
+    if (ids.length || s.objecten.length === 1) await applySlice(false);
     toast("Objectnamen bijgewerkt");
   }, 3000);
 }
