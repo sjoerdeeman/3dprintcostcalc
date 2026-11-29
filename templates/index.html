@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printkosten</title>
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body>
+<header>
+  <h1>Printkosten</h1>
+  <nav>
+    <button data-tab="calc" class="active">Calculatie</button>
+    <button data-tab="products">Producten</button>
+    <button data-tab="docs">Offerte / Factuur</button>
+    <button data-tab="settings">Instellingen</button>
+  </nav>
+  <span class="version">v{{ version }}</span>
+</header>
+
+<main>
+<!-- ============================================================ CALCULATIE -->
+<section id="tab-calc" class="tab active">
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h2>Slice uit Bambu Studio</h2>
+        <div class="row">
+          <select id="slice-select"></select>
+          <button id="slice-use">Gebruik</button>
+          <button id="slice-del" class="ghost" title="Slice uit de lijst verwijderen">🗑</button>
+          <button id="slice-refresh" class="ghost" title="Vernieuwen">⟳</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Print</h2>
+        <label>Productnaam <input id="naam" placeholder="bijv. Slayer helm sleutelhanger"></label>
+        <div class="grid2">
+          <label>Printtijd hele plaat (min) <input id="print_min" type="number" step="0.1" min="0" value="0"></label>
+          <label>Stuks per plaat <input id="stuks_per_plaat" type="number" step="1" min="1" value="1"></label>
+        </div>
+        <table class="edit" id="fil-table">
+          <thead><tr><th>Filament</th><th style="width:110px">Gram</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button id="fil-add" class="ghost">+ Filament</button>
+        <datalist id="fil-names"></datalist>
+        <div class="grid2">
+          <label>Foutmarge (%) <input id="foutmarge_pct" type="number" step="0.5" min="0" value="0"></label>
+          <div class="bottom"><button id="fout-auto" class="ghost">Auto (staffel)</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="check"><input type="checkbox" id="zelf_ontworpen"> <b>Zelf ontworpen</b> (optioneel)</label>
+        <div id="ontwerp-fields" class="hidden">
+          <div class="grid2">
+            <label>Ontwerptijd (min) <input id="ontwerp_min" type="number" min="0" value="0"></label>
+            <label>Verwacht aantal verkopen <input id="verwacht_aantal" type="number" min="1" value="1"></label>
+            <label>Testprints tijd (min) <input id="testprint_min" type="number" min="0" value="0"></label>
+            <label>Testprints gewicht (g) <input id="testprint_gram" type="number" step="0.1" min="0" value="0"></label>
+          </div>
+          <p class="hint">De ontwerptijd telt niet als kosten. Wat na materiaal, stroom, printer en testprints
+            overblijft, wordt omgerekend naar jouw verdiende uurtarief. Testprints worden verdeeld over het
+            verwachte aantal verkopen.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h2>Kostprijs</h2>
+        <table class="kv">
+          <tr><td>Filament (plaat)</td><td id="r-filament"></td></tr>
+          <tr><td>Stroom (plaat)</td><td id="r-stroom"></td></tr>
+          <tr><td>Printer afschrijving (plaat)</td><td id="r-afschrijving"></td></tr>
+          <tr><td>Foutmarge (plaat)</td><td id="r-foutmarge"></td></tr>
+          <tr class="sub"><td>Totaal per plaat</td><td id="r-plaat"></td></tr>
+          <tr><td>Print per stuk</td><td id="r-perstuk"></td></tr>
+          <tr><td>Testprints per stuk</td><td id="r-test"></td></tr>
+          <tr class="big"><td>Kostprijs per stuk</td><td id="r-kostprijs"></td></tr>
+        </table>
+        <p id="r-warn" class="warn"></p>
+      </div>
+
+      <div class="card">
+        <h2>Verkoop</h2>
+        <div class="grid2">
+          <label>Aantal stuks <input id="aantal" type="number" min="1" value="1"></label>
+          <div class="bottom">Totale kostprijs: <b id="r-kosten-totaal"></b></div>
+        </div>
+        <div class="grid2 split">
+          <div class="box">
+            <h3>A. Winstmarge invullen</h3>
+            <label>Winst op kostprijs (%) <input id="winst_pct" type="number" step="1" value="25"></label>
+            <table class="kv">
+              <tr><td>Prijs per stuk</td><td id="a-stuk"></td></tr>
+              <tr class="big"><td>Totaalprijs</td><td id="a-totaal"></td></tr>
+              <tr><td>Winst</td><td id="a-winst"></td></tr>
+            </table>
+          </div>
+          <div class="box">
+            <h3>B. Vaste prijs → hoeveel winst?</h3>
+            <label>Totaalprijs voor dit aantal (€) <input id="vaste_prijs" type="number" step="0.01" min="0" value="0"></label>
+            <table class="kv">
+              <tr><td>Prijs per stuk</td><td id="b-stuk"></td></tr>
+              <tr><td>Winst</td><td id="b-winst"></td></tr>
+              <tr class="big"><td>Winst op kostprijs</td><td id="b-pct"></td></tr>
+              <tr><td>Marge van verkoopprijs</td><td id="b-marge"></td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card hidden" id="uur-card">
+        <h2>Verdiend uurtarief ontwerp</h2>
+        <table class="kv">
+          <tr><th></th><th>A. marge</th><th>B. vaste prijs</th></tr>
+          <tr><td>Deze bestelling</td><td id="u-a-best"></td><td id="u-b-best"></td></tr>
+          <tr><td>Bij verwacht aantal verkopen</td><td id="u-a-verw"></td><td id="u-b-verw"></td></tr>
+        </table>
+      </div>
+
+      <div class="card actions">
+        <select id="prijs_bron">
+          <option value="A">Prijs uit A (winstmarge)</option>
+          <option value="B">Prijs uit B (vaste prijs)</option>
+        </select>
+        <button id="to-doc">Toevoegen aan offerte/factuur</button>
+        <button id="save-product">Opslaan als product</button>
+        <button id="calc-clear" class="ghost">Leegmaken</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ PRODUCTEN -->
+<section id="tab-products" class="tab">
+  <div class="card">
+    <h2>Producten</h2>
+    <table class="list" id="prod-table">
+      <thead><tr><th>Product</th><th class="r">Kostprijs/stuk</th><th class="r">Aantal</th>
+        <th class="r">Verkoopprijs/stuk</th><th class="r">Winst op kostprijs</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint">Prijzen worden steeds opnieuw berekend met de huidige instellingen.</p>
+  </div>
+</section>
+
+<!-- ============================================================ DOCUMENTEN -->
+<section id="tab-docs" class="tab">
+  <div class="cols docs">
+    <div class="col narrow">
+      <div class="card">
+        <div class="row">
+          <button id="new-offerte">+ Offerte</button>
+          <button id="new-factuur">+ Factuur</button>
+        </div>
+        <table class="list clickable" id="doc-table">
+          <thead><tr><th>Nummer</th><th>Datum</th><th>Klant</th><th class="r">Totaal</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" id="doc-editor">
+        <p class="hint" id="doc-empty">Kies links een offerte/factuur of maak een nieuwe.</p>
+        <div id="doc-form" class="hidden">
+          <h2 id="doc-title"></h2>
+          <div class="grid2">
+            <label>Nummer <input id="d-nummer"></label>
+            <label>Datum <input id="d-datum" type="date"></label>
+          </div>
+          <h3>Klant</h3>
+          <div class="grid2">
+            <label>Naam <input data-k="naam"></label>
+            <label>Bedrijf <input data-k="bedrijf"></label>
+            <label>Adres <input data-k="adres"></label>
+            <label>Postcode + plaats <input data-k="postcode_plaats"></label>
+            <label>E-mail <input data-k="email"></label>
+          </div>
+          <h3>Regels <span class="hint">(prijzen excl. btw)</span></h3>
+          <table class="edit" id="line-table">
+            <thead><tr><th>Omschrijving</th><th style="width:80px">Aantal</th><th style="width:120px">Prijs/stuk</th>
+              <th style="width:110px" class="r">Totaal</th><th style="width:36px"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="row">
+            <select id="d-prod"></select>
+            <button id="d-add-prod" class="ghost">+ Product</button>
+            <button id="d-add-line" class="ghost">+ Lege regel</button>
+          </div>
+          <div class="grid2">
+            <label>Aanpassingen (bijv. verzendkosten) <input id="d-aanpassingen" type="number" step="0.01" value="0"></label>
+            <label>Korting (€) <input id="d-korting" type="number" step="0.01" min="0" value="0"></label>
+          </div>
+          <label>Opmerkingen <textarea id="d-opm" rows="3"></textarea></label>
+          <div id="d-totals" class="totals"></div>
+          <div class="row">
+            <button id="d-save">Opslaan</button>
+            <button id="d-print">PDF / afdrukken</button>
+            <button id="d-convert">Omzetten naar factuur</button>
+            <button id="d-delete" class="danger">Verwijderen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ INSTELLINGEN -->
+<section id="tab-settings" class="tab">
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h2>Kosten</h2>
+        <div class="grid2">
+          <label>Aanschafprijs printer (€) <input id="s-printer_prijs" type="number" step="0.01"></label>
+          <label>Verwachte levensduur (uur) <input id="s-printer_levensduur_uur" type="number"></label>
+          <label>Stroomprijs per kWh (€) <input id="s-kwh_prijs" type="number" step="0.001"></label>
+          <label>Gemiddeld verbruik printer (W) <input id="s-printer_watt" type="number"></label>
+          <label>BTW % (0 = geen btw) <input id="s-btw_pct" type="number" step="0.1"></label>
+          <label>Prijs onbekend filament (€/kg) <input id="s-standaard_filament_prijs" type="number" step="0.01"></label>
+        </div>
+        <p class="hint">Afschrijving per minuut: <b id="s-afschr"></b></p>
+      </div>
+      <div class="card">
+        <h2>Foutmarge-staffel</h2>
+        <table class="edit" id="staffel-table">
+          <thead><tr><th>Tot en met (gram per plaat)</th><th>Foutmarge %</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button id="staffel-add" class="ghost">+ Regel</button>
+      </div>
+      <div class="card">
+        <h2>Offerte & factuur</h2>
+        <div class="grid2">
+          <label>Offerte geldig (dagen) <input id="a-offerte_geldig_dagen" type="number"></label>
+          <label>Betaaltermijn (dagen) <input id="a-betaaltermijn_dagen" type="number"></label>
+          <label>Voorvoegsel offerte <input id="a-offerte_prefix"></label>
+          <label>Voorvoegsel factuur <input id="a-factuur_prefix"></label>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h2>Filamentprijzen</h2>
+        <p class="hint">Naam zoals in Bambu Studio, zonder "Bambu" en zonder "@...". Bijv. <i>PLA Matte</i>.</p>
+        <table class="edit" id="filprice-table">
+          <thead><tr><th>Filament</th><th style="width:130px">€ per kg</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button id="filprice-add" class="ghost">+ Filament</button>
+      </div>
+      <div class="card">
+        <h2>Bedrijfsgegevens</h2>
+        <div class="grid2">
+          <label>Bedrijfsnaam <input data-b="naam"></label>
+          <label>Telefoon <input data-b="telefoon"></label>
+          <label>Adres <input data-b="adres"></label>
+          <label>Postcode + plaats <input data-b="postcode_plaats"></label>
+          <label>E-mail <input data-b="email"></label>
+          <label>KvK-nummer <input data-b="kvk"></label>
+          <label>BTW-nummer <input data-b="btw_nr"></label>
+          <label>IBAN <input data-b="iban"></label>
+        </div>
+        <h3>Logo</h3>
+        <div class="row">
+          <img id="logo-preview" class="hidden" alt="logo">
+          <input type="file" id="logo-file" accept=".png,.jpg,.jpeg,.svg,.webp">
+          <button id="logo-del" class="ghost">Logo weghalen</button>
+        </div>
+      </div>
+      <div class="card actions">
+        <button id="settings-save">Instellingen opslaan</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="toast"></div>
+<script src="/static/app.js?v={{ version }}"></script>
+</body>
+</html>

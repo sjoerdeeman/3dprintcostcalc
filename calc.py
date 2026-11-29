@@ -1,0 +1,182 @@
+"""
+calc.py - Rekenlogica voor printkosten (geen GUI, los te testen).
+
+Alle bedragen zijn exclusief btw.
+"""
+
+from dataclasses import dataclass, field, asdict
+
+
+# ------------------------------------------------------------------ invoer
+
+@dataclass
+class FilamentUse:
+    type: str = "PLA Basic"
+    gram: float = 0.0
+
+
+@dataclass
+class CalcInput:
+    print_min: float = 0.0              # printtijd van de hele plaat
+    stuks_per_plaat: int = 1            # aantal items op die plaat
+    filaments: list = field(default_factory=list)   # list[FilamentUse]
+
+    # Optioneel: zelf ontworpen. De ontwerptijd is GEEN kostenpost; achteraf
+    # wordt de winst gedeeld door de ontwerpuren = verdiend uurtarief.
+    zelf_ontworpen: bool = False
+    ontwerp_min: float = 0.0
+    testprint_min: float = 0.0          # testprints zijn wel kosten (materiaal/stroom/printer)
+    testprint_gram: float = 0.0
+    testprint_type: str = ""            # leeg = eerste filament
+    verwacht_aantal: int = 1            # over hoeveel stuks de testprints verdelen
+
+    foutmarge_pct: float = 0.0
+
+    @staticmethod
+    def from_dict(d):
+        d = dict(d or {})
+        fil = [FilamentUse(**f) for f in d.pop("filaments", [])]
+        known = {k: v for k, v in d.items() if k in CalcInput.__dataclass_fields__}
+        return CalcInput(filaments=fil, **known)
+
+    def to_dict(self):
+        return asdict(self)
+
+
+@dataclass
+class Settings:
+    printer_prijs: float = 500.0
+    printer_levensduur_uur: float = 2800.0
+    kwh_prijs: float = 0.35
+    printer_watt: float = 150.0
+    # foutmarge-staffel op gewicht per plaat (gram): (tot en met gram, %)
+    foutmarge_staffel: list = field(default_factory=lambda: [[500, 20.0], [1000, 30.0], [999999, 40.0]])
+    filament_prijzen: dict = field(default_factory=lambda: {
+        "PLA Basic": 23.0, "PLA Matte": 23.0, "PLA Glow": 28.0,
+        "PLA Silk+": 26.0, "PLA Translucent": 25.5, "PETG Translucent": 23.0,
+    })
+    standaard_filament_prijs: float = 23.0
+    btw_pct: float = 0.0
+
+    @property
+    def afschrijving_per_min(self):
+        if self.printer_levensduur_uur <= 0:
+            return 0.0
+        return self.printer_prijs / (self.printer_levensduur_uur * 60.0)
+
+    def prijs_per_gram(self, filament_type):
+        key = (filament_type or "").strip().lower()
+        for name, price in self.filament_prijzen.items():
+            if name.strip().lower() == key:
+                return price / 1000.0, True
+        return self.standaard_filament_prijs / 1000.0, False
+
+    def foutmarge_voor(self, gram):
+        for limit, pct in sorted(self.foutmarge_staffel, key=lambda x: x[0]):
+            if gram <= limit:
+                return pct
+        return self.foutmarge_staffel[-1][1] if self.foutmarge_staffel else 0.0
+
+
+# ------------------------------------------------------------------ uitkomst
+
+@dataclass
+class CalcResult:
+    stroom: float = 0.0          # per plaat
+    filament: float = 0.0        # per plaat
+    afschrijving: float = 0.0    # per plaat
+    foutmarge: float = 0.0       # per plaat
+    plaat_totaal: float = 0.0
+    per_stuk_print: float = 0.0
+    testprint_kosten: float = 0.0  # totaal
+    testprint_per_stuk: float = 0.0
+    kostprijs_per_stuk: float = 0.0
+    totaal_gram: float = 0.0
+    onbekende_filamenten: list = field(default_factory=list)
+
+
+def machine_kosten(minutes, s: Settings):
+    """Stroom + afschrijving voor een aantal minuten printen."""
+    stroom = (minutes / 60.0) * (s.printer_watt / 1000.0) * s.kwh_prijs
+    afschr = minutes * s.afschrijving_per_min
+    return stroom, afschr
+
+
+def bereken(inp: CalcInput, s: Settings) -> CalcResult:
+    r = CalcResult()
+    r.stroom, r.afschrijving = machine_kosten(inp.print_min, s)
+
+    for f in inp.filaments:
+        ppg, known = s.prijs_per_gram(f.type)
+        if not known and f.gram > 0:
+            r.onbekende_filamenten.append(f.type)
+        r.filament += f.gram * ppg
+        r.totaal_gram += f.gram
+
+    basis = r.stroom + r.filament + r.afschrijving
+    r.foutmarge = basis * inp.foutmarge_pct / 100.0
+    r.plaat_totaal = basis + r.foutmarge
+    stuks = max(1, int(inp.stuks_per_plaat or 1))
+    r.per_stuk_print = r.plaat_totaal / stuks
+
+    if inp.zelf_ontworpen:
+        t_stroom, t_afschr = machine_kosten(inp.testprint_min, s)
+        t_type = inp.testprint_type or (inp.filaments[0].type if inp.filaments else "")
+        ppg, _ = s.prijs_per_gram(t_type)
+        r.testprint_kosten = t_stroom + t_afschr + inp.testprint_gram * ppg
+        r.testprint_per_stuk = r.testprint_kosten / max(1, int(inp.verwacht_aantal or 1))
+
+    r.kostprijs_per_stuk = r.per_stuk_print + r.testprint_per_stuk
+    return r
+
+
+# ------------------------------------------------------------------ verkoop
+
+def verkoop_uit_marge(kostprijs_per_stuk, aantal, winst_pct):
+    """Winst% bovenop de kostprijs -> prijs per stuk en totaal."""
+    prijs_stuk = kostprijs_per_stuk * (1 + winst_pct / 100.0)
+    totaal = prijs_stuk * aantal
+    winst = totaal - kostprijs_per_stuk * aantal
+    return {"prijs_per_stuk": prijs_stuk, "totaal": totaal, "winst": winst}
+
+
+def marge_uit_prijs(kostprijs_per_stuk, aantal, totaalprijs):
+    """Omgekeerd: vaste prijs voor X stuks -> hoeveel winst is dat?"""
+    kosten = kostprijs_per_stuk * aantal
+    winst = totaalprijs - kosten
+    opslag = (winst / kosten * 100.0) if kosten > 0 else 0.0          # winst op kostprijs
+    marge = (winst / totaalprijs * 100.0) if totaalprijs > 0 else 0.0  # winst als deel van verkoopprijs
+    return {"kosten": kosten, "winst": winst, "winst_pct_op_kosten": opslag,
+            "marge_pct_op_verkoop": marge,
+            "prijs_per_stuk": totaalprijs / aantal if aantal else 0.0}
+
+
+def uurtarief(winst, ontwerp_min):
+    """Wat er na alle kosten overblijft, gedeeld door de ontwerpuren."""
+    if ontwerp_min <= 0:
+        return None
+    return winst / (ontwerp_min / 60.0)
+
+
+# ------------------------------------------------------------------ slice -> invoer
+
+def filament_naam_uit_profiel(profiel, type_=""):
+    """'Bambu PLA Matte @BBL A1' -> 'PLA Matte'."""
+    name = (profiel or "").split("@")[0].strip()
+    for prefix in ("Bambu ", "Generic "):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return name.strip() or (type_ or "Onbekend")
+
+
+def input_uit_slice(slice_data, s: Settings) -> CalcInput:
+    secs = slice_data.get("printtijd_totaal_s") or slice_data.get("printtijd_model_s") or 0
+    fils = []
+    for f in slice_data.get("filamenten", []):
+        if not f.get("gram"):
+            continue
+        fils.append(FilamentUse(type=filament_naam_uit_profiel(f.get("profiel"), f.get("type")),
+                                gram=round(float(f["gram"]), 2)))
+    total_g = sum(f.gram for f in fils)
+    return CalcInput(print_min=round(secs / 60.0, 1), filaments=fils,
+                     foutmarge_pct=s.foutmarge_voor(total_g))

@@ -1,0 +1,377 @@
+// Printkosten - front-end (geen frameworks nodig)
+"use strict";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+const euro = (x) => (x === null || x === undefined || isNaN(x)) ? "-" :
+  "€ " + Number(x).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (x) => (x === null || x === undefined) ? "-" :
+  Number(x).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + "%";
+const num = (v, d = 0) => { const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? d : n; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function api(method, url, data) {
+  const opt = { method, headers: {} };
+  if (data !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(data); }
+  const r = await fetch(url, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(j.error || `Fout ${r.status}`); throw new Error(j.error || r.status); }
+  return j;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+const state = { settings: null, bedrijf: null, app: null, slices: [], products: [], docs: [], doc: null, productId: null };
+
+// ====================================================================== tabs
+$$("header nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+function showTab(name) {
+  $$("header nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  $$(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + name));
+  if (name === "products") loadProducts();
+  if (name === "docs") loadDocs();
+}
+
+// ====================================================================== instellingen
+async function loadSettings() {
+  const j = await api("GET", "/api/settings");
+  Object.assign(state, { settings: j.settings, bedrijf: j.bedrijf, app: j.app });
+  const s = j.settings;
+  for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
+    $("#s-" + k).value = s[k];
+  for (const k of ["offerte_geldig_dagen", "betaaltermijn_dagen", "offerte_prefix", "factuur_prefix"])
+    $("#a-" + k).value = j.app[k];
+  $$("[data-b]").forEach(i => i.value = j.bedrijf[i.dataset.b] || "");
+  $("#s-afschr").textContent = "€ " + j.afschrijving_per_min.toFixed(4).replace(".", ",");
+  const fp = $("#filprice-table tbody"); fp.innerHTML = "";
+  Object.entries(s.filament_prijzen).forEach(([n, p]) => addPairRow(fp, n, p));
+  const st = $("#staffel-table tbody"); st.innerHTML = "";
+  s.foutmarge_staffel.forEach(([g, p]) => addPairRow(st, g, p, "number"));
+  $("#fil-names").innerHTML = Object.keys(s.filament_prijzen).map(n => `<option value="${esc(n)}">`).join("");
+  const lp = $("#logo-preview");
+  if (j.bedrijf.logo) { lp.src = "/logo?t=" + Date.now(); lp.classList.remove("hidden"); } else lp.classList.add("hidden");
+}
+
+function addPairRow(tbody, a = "", b = "", typeA = "text") {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input type="${typeA}" value="${esc(a)}"></td><td><input type="number" step="0.01" value="${esc(b)}"></td>
+                  <td><button class="x" title="Verwijderen">✕</button></td>`;
+  $(".x", tr).onclick = () => tr.remove();
+  tbody.appendChild(tr);
+}
+$("#filprice-add").onclick = () => addPairRow($("#filprice-table tbody"));
+$("#staffel-add").onclick = () => addPairRow($("#staffel-table tbody"), "", "", "number");
+
+$("#settings-save").onclick = async () => {
+  const s = { ...state.settings };
+  for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
+    s[k] = num($("#s-" + k).value);
+  s.filament_prijzen = {};
+  $$("#filprice-table tbody tr").forEach(tr => {
+    const [n, p] = $$("input", tr).map(i => i.value);
+    if (n.trim()) s.filament_prijzen[n.trim()] = num(p);
+  });
+  s.foutmarge_staffel = $$("#staffel-table tbody tr").map(tr => $$("input", tr).map(i => num(i.value)))
+    .filter(([g]) => g > 0).sort((a, b) => a[0] - b[0]);
+  if (!s.foutmarge_staffel.length) s.foutmarge_staffel = [[999999, 0]];
+  const bedrijf = {}; $$("[data-b]").forEach(i => bedrijf[i.dataset.b] = i.value.trim());
+  const app = {};
+  for (const k of ["offerte_geldig_dagen", "betaaltermijn_dagen"]) app[k] = parseInt($("#a-" + k).value) || 1;
+  for (const k of ["offerte_prefix", "factuur_prefix"]) app[k] = $("#a-" + k).value;
+  await api("POST", "/api/settings", { settings: s, bedrijf, app });
+  await loadSettings();
+  recalc();
+  toast("Instellingen opgeslagen");
+};
+
+$("#logo-file").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("logo", f);
+  const r = await fetch("/api/logo", { method: "POST", body: fd });
+  if (!r.ok) { toast((await r.json()).error || "Upload mislukt"); return; }
+  e.target.value = ""; await loadSettings(); toast("Logo opgeslagen");
+};
+$("#logo-del").onclick = async () => { await api("DELETE", "/api/logo"); await loadSettings(); };
+
+// ====================================================================== calculatie
+const calcFields = ["print_min", "stuks_per_plaat", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
+                    "testprint_min", "testprint_gram"];
+
+function addFilRow(type = "", gram = 0) {
+  const tr = document.createElement("tr");
+  const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
+  tr.innerHTML = `<td><input list="fil-names" value="${esc(first)}"></td>
+                  <td><input type="number" step="0.01" min="0" value="${gram}"></td>
+                  <td><button class="x" title="Verwijderen">✕</button></td>`;
+  $(".x", tr).onclick = () => { tr.remove(); recalc(); };
+  $$("input", tr).forEach(i => i.addEventListener("input", recalc));
+  $("#fil-table tbody").appendChild(tr);
+}
+$("#fil-add").onclick = () => { addFilRow(); recalc(); };
+
+function currentInput() {
+  const inp = { filaments: $$("#fil-table tbody tr").map(tr => {
+    const [t, g] = $$("input", tr); return { type: t.value.trim(), gram: num(g.value) };
+  }) };
+  calcFields.forEach(k => inp[k] = num($("#" + k).value));
+  inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
+  inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
+  inp.zelf_ontworpen = $("#zelf_ontworpen").checked;
+  return inp;
+}
+
+function calcPayload() {
+  return { naam: $("#naam").value.trim(), id: state.productId, input: currentInput(),
+           aantal: Math.max(1, Math.round(num($("#aantal").value, 1))),
+           winst_pct: num($("#winst_pct").value), vaste_prijs: num($("#vaste_prijs").value),
+           prijs_bron: $("#prijs_bron").value };
+}
+
+function setInput(p) {
+  const inp = p.input || {};
+  $("#naam").value = p.naam || "";
+  state.productId = p.id || null;
+  calcFields.forEach(k => { if (inp[k] !== undefined) $("#" + k).value = inp[k]; });
+  $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
+  $("#ontwerp-fields").classList.toggle("hidden", !inp.zelf_ontworpen);
+  $("#fil-table tbody").innerHTML = "";
+  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram));
+  if (!(inp.filaments || []).length) addFilRow();
+  if (p.aantal !== undefined) $("#aantal").value = p.aantal;
+  if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;
+  if (p.vaste_prijs !== undefined) $("#vaste_prijs").value = p.vaste_prijs;
+  if (p.prijs_bron) $("#prijs_bron").value = p.prijs_bron;
+  recalc();
+}
+
+let calcTimer, lastCalc = null;
+function recalc() { clearTimeout(calcTimer); calcTimer = setTimeout(doCalc, 150); }
+async function doCalc() {
+  const r = await api("POST", "/api/calc", calcPayload());
+  lastCalc = r;
+  const k = r.kost;
+  const set = (id, v) => $(id).textContent = v;
+  set("#r-filament", euro(k.filament)); set("#r-stroom", euro(k.stroom));
+  set("#r-afschrijving", euro(k.afschrijving)); set("#r-foutmarge", euro(k.foutmarge));
+  set("#r-plaat", euro(k.plaat_totaal)); set("#r-perstuk", euro(k.per_stuk_print));
+  set("#r-test", $("#zelf_ontworpen").checked ? euro(k.testprint_per_stuk) : "-");
+  set("#r-kostprijs", euro(k.kostprijs_per_stuk));
+  const unk = [...new Set(k.onbekende_filamenten)];
+  set("#r-warn", unk.length ? `Geen prijs bekend voor: ${unk.join(", ")}. Standaardprijs gebruikt — voeg ze toe bij Instellingen.` : "");
+  set("#r-kosten-totaal", euro(r.kosten_totaal));
+  set("#a-stuk", euro(r.a.prijs_per_stuk)); set("#a-totaal", euro(r.a.totaal)); set("#a-winst", euro(r.a.winst));
+  if (r.b) {
+    set("#b-stuk", euro(r.b.prijs_per_stuk)); set("#b-winst", euro(r.b.winst));
+    set("#b-pct", pct(r.b.winst_pct_op_kosten)); set("#b-marge", pct(r.b.marge_pct_op_verkoop));
+    ["#b-winst", "#b-pct"].forEach(id => $(id).classList.toggle("neg", r.b.winst < 0));
+  } else ["#b-stuk", "#b-winst", "#b-pct", "#b-marge"].forEach(id => set(id, "-"));
+  $("#uur-card").classList.toggle("hidden", !r.uur);
+  if (r.uur) {
+    const u = (v) => v === null || v === undefined ? "vul ontwerptijd in" : euro(v) + " /uur";
+    set("#u-a-best", u(r.uur.a.bestelling)); set("#u-a-verw", u(r.uur.a.verwacht));
+    set("#u-b-best", r.uur.b ? u(r.uur.b.bestelling) : "-"); set("#u-b-verw", r.uur.b ? u(r.uur.b.verwacht) : "-");
+  }
+}
+
+[...calcFields, "aantal", "winst_pct", "vaste_prijs", "naam"].forEach(id => $("#" + id).addEventListener("input", recalc));
+$("#prijs_bron").addEventListener("change", recalc);
+$("#zelf_ontworpen").addEventListener("change", () => {
+  $("#ontwerp-fields").classList.toggle("hidden", !$("#zelf_ontworpen").checked); recalc();
+});
+$("#fout-auto").onclick = () => {
+  const g = currentInput().filaments.reduce((a, f) => a + f.gram, 0);
+  let v = 0;
+  for (const [lim, p] of state.settings.foutmarge_staffel) { if (g <= lim) { v = p; break; } v = p; }
+  $("#foutmarge_pct").value = v; recalc();
+};
+const EMPTY_INPUT = { print_min: 0, stuks_per_plaat: 1, foutmarge_pct: 0, ontwerp_min: 0, verwacht_aantal: 1,
+                      testprint_min: 0, testprint_gram: 0, zelf_ontworpen: false, filaments: [] };
+$("#calc-clear").onclick = () => setInput({ input: EMPTY_INPUT, aantal: 1, winst_pct: 25, vaste_prijs: 0, prijs_bron: "A" });
+
+$("#save-product").onclick = async () => {
+  const p = calcPayload();
+  if (!p.naam) { toast("Vul eerst een productnaam in"); return; }
+  const r = await api("POST", "/api/products", p);
+  state.productId = r.id;
+  toast(`'${p.naam}' opgeslagen`);
+};
+
+$("#to-doc").onclick = async () => {
+  await doCalc();
+  if ($("#prijs_bron").value === "B" && !lastCalc.b) { toast("Vul bij B een totaalprijs in"); return; }
+  await addLineToDoc($("#naam").value.trim() || "Custom 3D print", lastCalc.aantal, lastCalc.prijs_per_stuk);
+};
+
+// ---------------------------------------------------------------------- slices
+async function loadSlices(keep = true) {
+  const sel = $("#slice-select"), prev = sel.value;
+  state.slices = await api("GET", "/api/slices");
+  sel.innerHTML = state.slices.length ? state.slices.map(s => {
+    const label = `${(s.geexporteerd_op || s.ontvangen || "").replace("T", " ").slice(0, 16)} – ${s.project || "onbekend"} – ${s.process_profiel || ""}`;
+    const extra = s.totaal_gram ? ` [${s.printtijd_totaal || ""}, ${s.totaal_gram} g]` : "";
+    return `<option value="${s.id}">${esc(label + extra)}</option>`;
+  }).join("") : `<option value="">(nog geen slices ontvangen)</option>`;
+  if (keep && prev && state.slices.some(s => String(s.id) === prev)) sel.value = prev;
+}
+$("#slice-refresh").onclick = () => loadSlices();
+$("#slice-use").onclick = async () => {
+  const id = $("#slice-select").value; if (!id) return;
+  const j = await api("GET", `/api/slices/${id}/input`);
+  const keepName = $("#naam").value.trim();
+  setInput({ naam: keepName || j.project || "", input: { ...currentInput(), ...j.input } });
+  state.productId = null;
+  toast("Slice geladen");
+};
+$("#slice-del").onclick = async () => {
+  const id = $("#slice-select").value; if (!id || !confirm("Deze slice uit de lijst verwijderen?")) return;
+  await api("DELETE", `/api/slices/${id}`); loadSlices(false);
+};
+
+// ====================================================================== producten
+async function loadProducts() {
+  state.products = await api("GET", "/api/products");
+  const tb = $("#prod-table tbody");
+  tb.innerHTML = state.products.length ? "" : `<tr><td colspan="6" class="hint">Nog geen producten opgeslagen.</td></tr>`;
+  state.products.forEach(p => {
+    const b = p.berekend, tr = document.createElement("tr");
+    tr.innerHTML = `<td>${esc(p.naam)}</td><td class="r">${euro(b.kost.kostprijs_per_stuk)}</td><td class="r">${b.aantal}</td>
+      <td class="r">${euro(b.prijs_per_stuk)}</td><td class="r">${pct(b.winst_pct)}</td>
+      <td class="r"><button class="ghost" data-a="open">Openen</button> <button class="ghost" data-a="doc">+ Document</button>
+      <button class="x" data-a="del" title="Verwijderen">✕</button></td>`;
+    $("[data-a=open]", tr).onclick = () => { setInput(p); showTab("calc"); };
+    $("[data-a=doc]", tr).onclick = () => addLineToDoc(p.naam, b.aantal, b.prijs_per_stuk);
+    $("[data-a=del]", tr).onclick = async () => {
+      if (!confirm(`'${p.naam}' verwijderen?`)) return;
+      await api("DELETE", `/api/products/${p.id}`); loadProducts();
+    };
+    tb.appendChild(tr);
+  });
+  $("#d-prod").innerHTML = state.products.map((p, i) => `<option value="${i}">${esc(p.naam)}</option>`).join("");
+}
+
+// ====================================================================== documenten
+async function loadDocs(selectId) {
+  state.docs = await api("GET", "/api/documents");
+  const tb = $("#doc-table tbody");
+  tb.innerHTML = state.docs.length ? "" : `<tr><td colspan="4" class="hint">Nog geen offertes of facturen.</td></tr>`;
+  state.docs.forEach(d => {
+    const tr = document.createElement("tr");
+    const k = d.klant || {};
+    tr.innerHTML = `<td><span class="tag ${d.soort}">${d.soort === "offerte" ? "O" : "F"}</span>${esc(d.nummer)}</td>
+      <td>${d.datum.split("-").reverse().join("-")}</td><td>${esc(k.bedrijf || k.naam || "")}</td>
+      <td class="r">${euro(d.totalen.totaal)}</td>`;
+    tr.classList.toggle("selected", state.doc && state.doc.id === d.id);
+    tr.onclick = () => openDoc(d);
+    tb.appendChild(tr);
+  });
+  if (selectId) { const d = state.docs.find(x => x.id === selectId); if (d) openDoc(d); }
+  if (!state.products.length) loadProducts();
+}
+
+function openDoc(d) {
+  state.doc = JSON.parse(JSON.stringify(d));
+  $("#doc-empty").classList.add("hidden"); $("#doc-form").classList.remove("hidden");
+  $("#doc-title").textContent = (d.soort === "offerte" ? "Offerte " : "Factuur ") + d.nummer + (d.id ? "" : "  (nog niet opgeslagen)");
+  $("#d-nummer").value = d.nummer; $("#d-datum").value = d.datum;
+  $$("[data-k]").forEach(i => i.value = (d.klant || {})[i.dataset.k] || "");
+  $("#line-table tbody").innerHTML = "";
+  (d.regels || []).forEach(l => addDocLine(l.omschrijving, l.aantal, l.prijs));
+  $("#d-aanpassingen").value = d.aanpassingen || 0; $("#d-korting").value = d.korting || 0;
+  $("#d-opm").value = d.opmerkingen || "";
+  $("#d-convert").classList.toggle("hidden", d.soort !== "offerte");
+  $$("#doc-table tbody tr").forEach((tr, i) => tr.classList.toggle("selected", state.docs[i] && state.docs[i].id === d.id));
+  docTotals();
+}
+
+function addDocLine(oms = "", aantal = 1, prijs = 0) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input value="${esc(oms)}"></td><td><input type="number" step="1" value="${aantal}"></td>
+    <td><input type="number" step="0.01" value="${Number(prijs).toFixed(2)}"></td><td class="r"></td>
+    <td><button class="x" title="Verwijderen">✕</button></td>`;
+  $(".x", tr).onclick = () => { tr.remove(); docTotals(); };
+  $$("input", tr).forEach(i => i.addEventListener("input", docTotals));
+  $("#line-table tbody").appendChild(tr);
+  docTotals();
+}
+
+function collectDoc() {
+  const d = { ...state.doc };
+  d.nummer = $("#d-nummer").value.trim(); d.datum = $("#d-datum").value;
+  d.klant = {}; $$("[data-k]").forEach(i => d.klant[i.dataset.k] = i.value.trim());
+  d.regels = $$("#line-table tbody tr").map(tr => {
+    const [o, a, p] = $$("input", tr); return { omschrijving: o.value, aantal: num(a.value, 1), prijs: num(p.value) };
+  }).filter(l => l.omschrijving.trim() || l.prijs);
+  d.aanpassingen = num($("#d-aanpassingen").value); d.korting = num($("#d-korting").value);
+  d.opmerkingen = $("#d-opm").value.trim();
+  return d;
+}
+
+function docTotals() {
+  if (!state.doc) return;
+  let sub = 0;
+  $$("#line-table tbody tr").forEach(tr => {
+    const [, a, p] = $$("input", tr); const t = num(a.value) * num(p.value); sub += t;
+    $("td.r", tr).textContent = euro(t);
+  });
+  const excl = sub + num($("#d-aanpassingen").value) - num($("#d-korting").value);
+  const btwPct = state.settings.btw_pct || 0, btw = excl * btwPct / 100;
+  $("#d-totals").innerHTML = `Subtotaal ${euro(sub)}` +
+    (btwPct ? `<br>Excl. btw ${euro(excl)}<br>BTW ${pct(btwPct)} ${euro(btw)}` : "") +
+    `<br><b>Totaal ${euro(excl + btw)}</b>`;
+}
+["#d-aanpassingen", "#d-korting"].forEach(id => $(id).addEventListener("input", docTotals));
+
+async function newDoc(soort) {
+  openDoc(await api("GET", `/api/documents/new/${soort}`));
+}
+$("#new-offerte").onclick = () => newDoc("offerte");
+$("#new-factuur").onclick = () => newDoc("factuur");
+$("#d-add-line").onclick = () => addDocLine();
+$("#d-add-prod").onclick = () => {
+  const p = state.products[$("#d-prod").value]; if (!p) return;
+  addDocLine(p.naam, p.berekend.aantal, p.berekend.prijs_per_stuk);
+};
+
+async function saveDoc() {
+  const d = collectDoc();
+  const r = await api("POST", "/api/documents", d);
+  d.id = r.id; state.doc = d;
+  await loadDocs(r.id);
+  return d;
+}
+$("#d-save").onclick = async () => { await saveDoc(); toast("Opgeslagen"); };
+$("#d-print").onclick = async () => { const d = await saveDoc(); window.open(`/document/${d.id}`, "_blank"); };
+$("#d-convert").onclick = async () => {
+  const d = await saveDoc();
+  const r = await api("POST", `/api/documents/${d.id}/factuur`);
+  await loadDocs(r.id); toast("Factuur aangemaakt");
+};
+$("#d-delete").onclick = async () => {
+  if (!state.doc) return;
+  if (state.doc.id) {
+    if (!confirm(`${state.doc.nummer} verwijderen?`)) return;
+    await api("DELETE", `/api/documents/${state.doc.id}`);
+  }
+  state.doc = null; $("#doc-form").classList.add("hidden"); $("#doc-empty").classList.remove("hidden");
+  loadDocs();
+};
+
+async function addLineToDoc(oms, aantal, prijs) {
+  showTab("docs");
+  if (!state.doc) await newDoc("offerte");
+  addDocLine(oms, aantal, Math.round(prijs * 100) / 100);
+  toast("Regel toegevoegd — vergeet niet op te slaan");
+}
+
+// ====================================================================== start
+(async function init() {
+  await loadSettings();
+  setInput({ input: {} });
+  await loadSlices();
+  setInterval(() => { if ($("#tab-calc").classList.contains("active")) loadSlices(); }, 15000);
+})();

@@ -1,0 +1,14 @@
+# TrueNAS SCALE: Apps -> Discover Apps -> ⋮ -> "Install via YAML"
+# Pas alleen het pad van je dataset aan (/mnt/POOL/...).
+services:
+  printkosten:
+    image: ghcr.io/sjoerdeeman/3dprintcostcalc:latest
+    container_name: printkosten
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "8095:8080"
+    environment:
+      - TZ=Europe/Amsterdam
+    volumes:
+      - /mnt/POOL/apps/printkosten:/data

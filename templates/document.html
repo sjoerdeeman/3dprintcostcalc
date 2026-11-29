@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>{{ 'Offerte' if d.soort == 'offerte' else 'Factuur' }} {{ d.nummer }}</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #222; max-width: 800px; margin: 20px auto; }
+  .bar { background: #f3f3f3; padding: 10px; margin-bottom: 20px; border-radius: 6px; }
+  .bar button { font-size: 11pt; padding: 6px 14px; }
+  @media print { .bar { display: none; } body { margin: 0; } }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .top img { max-width: 180px; max-height: 110px; }
+  h1 { font-size: 24pt; margin: 30px 0 18px; }
+  .meta { display: flex; justify-content: space-between; margin-bottom: 26px; }
+  .meta td { padding: 1px 8px 1px 0; }
+  table.lines { width: 100%; border-collapse: collapse; }
+  table.lines th { background: #eee; text-align: left; padding: 7px; }
+  table.lines td { padding: 7px; border-bottom: 1px solid #e5e5e5; }
+  table.lines .r, .r { text-align: right; }
+  table.tot { margin-left: auto; margin-top: 16px; border-collapse: collapse; }
+  table.tot td { padding: 4px 0 4px 30px; }
+  table.tot tr.big td { font-weight: bold; font-size: 12.5pt; border-top: 2px solid #222; padding-top: 8px; }
+  .foot { margin-top: 40px; color: #666; font-size: 8.5pt; border-top: 1px solid #ddd; padding-top: 8px; }
+</style>
+</head>
+<body>
+{% set titel = 'Offerte' if d.soort == 'offerte' else 'Factuur' %}
+<div class="bar">
+  <button onclick="window.print()">Afdrukken / Opslaan als PDF</button>
+  &nbsp; Kies bij printer <b>"Opslaan als PDF"</b> en zet "Kop- en voetteksten" uit.
+</div>
+
+<div class="top">
+  <div>
+    <b style="font-size:14pt">{{ b.naam }}</b><br>
+    {{ b.adres }}<br>{{ b.postcode_plaats }}<br>{{ b.telefoon }}
+    {% if b.email %}<br>{{ b.email }}{% endif %}
+  </div>
+  {% if has_logo %}<img src="/logo" alt="logo">{% endif %}
+</div>
+
+<h1>{{ titel }}</h1>
+
+<div class="meta">
+  <div>
+    <b>{{ titel }} voor</b><br>
+    {{ d.klant.naam }}<br>
+    {% if d.klant.bedrijf %}{{ d.klant.bedrijf }}<br>{% endif %}
+    {{ d.klant.adres }}<br>{{ d.klant.postcode_plaats }}
+    {% if d.klant.email %}<br>{{ d.klant.email }}{% endif %}
+  </div>
+  <table>
+    <tr><td><b>{{ titel }}nr.</b></td><td>{{ d.nummer }}</td></tr>
+    <tr><td><b>Datum</b></td><td>{{ datum.strftime('%d-%m-%Y') }}</td></tr>
+    <tr><td><b>{{ 'Geldig tot' if d.soort == 'offerte' else 'Te voldoen uiterlijk op' }}</b></td>
+        <td>{{ termijn.strftime('%d-%m-%Y') }}</td></tr>
+    {% if d.van_offerte %}<tr><td><b>Offerte</b></td><td>{{ d.van_offerte }}</td></tr>{% endif %}
+  </table>
+</div>
+
+<table class="lines">
+  <tr><th>Omschrijving</th><th class="r">Aantal</th><th class="r">Prijs per stuk</th><th class="r">Totaal</th></tr>
+  {% for l in d.regels %}
+  <tr>
+    <td>{{ l.omschrijving }}</td>
+    <td class="r">{{ l.aantal | nl }}</td>
+    <td class="r">{{ l.prijs | euro }}</td>
+    <td class="r">{{ (l.aantal|float * l.prijs|float) | euro }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<table class="tot">
+  <tr><td>Subtotaal</td><td class="r">{{ t.subtotaal | euro }}</td></tr>
+  {% if t.aanpassingen %}<tr><td>Aanpassingen</td><td class="r">{{ t.aanpassingen | euro }}</td></tr>{% endif %}
+  {% if t.korting %}<tr><td>Korting</td><td class="r">- {{ t.korting | euro }}</td></tr>{% endif %}
+  {% if btw %}<tr><td>BTW {{ btw | nl }}%</td><td class="r">{{ t.btw | euro }}</td></tr>{% endif %}
+  <tr class="big"><td>Totaal</td><td class="r">{{ t.totaal | euro }}</td></tr>
+</table>
+
+{% if d.opmerkingen %}<p><b>Opmerkingen:</b><br><span style="white-space:pre-line">{{ d.opmerkingen }}</span></p>{% endif %}
+
+{% if d.soort == 'factuur' and b.iban %}
+<p>Graag het totaalbedrag vóór {{ termijn.strftime('%d-%m-%Y') }} overmaken op {{ b.iban }}
+t.n.v. {{ b.naam }} onder vermelding van {{ d.nummer }}.</p>
+{% endif %}
+{% if not btw %}<p style="color:#666">Geen btw in rekening gebracht.</p>{% endif %}
+
+<div class="foot">
+  {{ b.naam }}{% if b.kvk %} &nbsp;|&nbsp; KvK {{ b.kvk }}{% endif %}{% if b.btw_nr %} &nbsp;|&nbsp; BTW {{ b.btw_nr }}{% endif %}{% if b.iban %} &nbsp;|&nbsp; IBAN {{ b.iban }}{% endif %}
+</div>
+</body>
+</html>

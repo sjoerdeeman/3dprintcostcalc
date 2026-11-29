@@ -1,0 +1,7 @@
+.git
+.github
+data
+tools
+__pycache__
+*.db
+README.md
