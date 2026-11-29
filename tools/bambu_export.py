@@ -40,6 +40,12 @@ DEFAULT_OUT = Path(r"C:\Users\S_eem\Documents\Own custom software\Bambulab\Print
 # Adres van de Printkosten-app op je TrueNAS-server (leeg = niet versturen).
 # Voorbeeld: "http://192.168.1.50:8095"
 SERVER_URL = ""
+# Of: zet het adres in server_url.txt naast dit script (blijft bewaard bij updaten).
+if not SERVER_URL:
+    try:
+        SERVER_URL = (Path(__file__).resolve().parent / "server_url.txt").read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- helpers
