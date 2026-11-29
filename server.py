@@ -186,6 +186,7 @@ def slice_input(sid):
             namen = [o["naam"] for o in s.get("objecten") or [] if str(o.get("id")) in ids]
             return jsonify(input=calc.input_uit_slice(s, store.settings(), ids).to_dict(),
                            project=s.get("project"), objecten=s.get("objecten") or [],
+                           afval=s.get("overig") or [],
                            naam=(" + ".join(dict.fromkeys(namen)) if namen else s.get("project")))
     abort(404)
 

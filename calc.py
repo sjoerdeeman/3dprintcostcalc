@@ -15,6 +15,7 @@ class FilamentUse:
     gram: float = 0.0
     kleur: str = ""          # kleurcode uit Bambu Studio, bijv. #757575
     kleur_naam: str = ""     # bijv. "Ash Grey"
+    afval: bool = False      # purge / prime tower / prime line
 
 
 @dataclass
@@ -87,7 +88,9 @@ class Settings:
 @dataclass
 class CalcResult:
     stroom: float = 0.0          # per plaat
-    filament: float = 0.0        # per plaat
+    filament: float = 0.0        # per plaat (product, zonder afval)
+    filament_afval: float = 0.0  # per plaat (purge / prime tower / prime line)
+    gram_afval: float = 0.0
     afschrijving: float = 0.0    # per plaat
     foutmarge: float = 0.0       # per plaat
     plaat_totaal: float = 0.0
@@ -114,10 +117,14 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
         ppg, known = s.prijs_per_gram(f.type)
         if not known and f.gram > 0:
             r.onbekende_filamenten.append(f.type)
-        r.filament += f.gram * ppg
+        if f.afval:
+            r.filament_afval += f.gram * ppg
+            r.gram_afval += f.gram
+        else:
+            r.filament += f.gram * ppg
         r.totaal_gram += f.gram
 
-    basis = r.stroom + r.filament + r.afschrijving
+    basis = r.stroom + r.filament + r.filament_afval + r.afschrijving
     r.foutmarge = basis * inp.foutmarge_pct / 100.0
     r.plaat_totaal = basis + r.foutmarge
     stuks = max(1, int(inp.stuks_per_plaat or 1))
@@ -174,37 +181,38 @@ def filament_naam_uit_profiel(profiel, type_=""):
 
 
 def input_uit_slice(slice_data, s: Settings, object_ids=None) -> CalcInput:
-    """Invoer uit een slice. Met object_ids alleen die objecten: hun eigen filament
-    plus een deel van purge/prime tower en printtijd, naar verhouding van gewicht."""
+    """Invoer uit een slice, met afval (purge/prime tower/prime line) apart.
+    Met object_ids alleen die objecten: hun eigen filament plus een deel van het
+    afval en de printtijd, naar verhouding van gewicht."""
     secs = slice_data.get("printtijd_totaal_s") or slice_data.get("printtijd_model_s") or 0
     objecten = slice_data.get("objecten") or []
-    gekozen = [o for o in objecten if object_ids and str(o.get("id")) in {str(i) for i in object_ids}]
+    ids = {str(i) for i in (object_ids or [])}
+    gekozen = [o for o in objecten if str(o.get("id")) in ids] or objecten
 
-    if gekozen:
+    product, afval = [], []
+    if objecten:
         totaal_obj = sum(o.get("gram", 0) for o in objecten) or 1.0
         deel = sum(o.get("gram", 0) for o in gekozen) / totaal_obj
-        per_slot = {}
-        info = {}
+        per_slot, info = {}, {}
         for o in gekozen:
             for r in o.get("filamenten", []):
                 per_slot[r["slot"]] = per_slot.get(r["slot"], 0.0) + float(r.get("gram") or 0)
                 info[r["slot"]] = r
-        for r in slice_data.get("overig") or []:                 # purge/prime tower naar verhouding
-            per_slot[r["slot"]] = per_slot.get(r["slot"], 0.0) + float(r.get("gram") or 0) * deel
-            info.setdefault(r["slot"], r)
-        bronnen = [{**info[slot], "gram": g} for slot, g in sorted(per_slot.items()) if slot in info]
+        product = [{**info[k], "gram": g} for k, g in sorted(per_slot.items())]
+        afval = [{**r, "gram": float(r.get("gram") or 0) * deel} for r in slice_data.get("overig") or []]
         secs = secs * deel
     else:
-        bronnen = slice_data.get("filamenten", [])
+        product = slice_data.get("filamenten", [])     # oude slices: geen uitsplitsing
 
     fils = []
-    for f in bronnen:
-        if not f.get("gram"):
-            continue
-        hexcode = (f.get("kleur") or "").upper()
-        fils.append(FilamentUse(type=filament_naam_uit_profiel(f.get("profiel"), f.get("type")),
-                                gram=round(float(f["gram"]), 2), kleur=hexcode,
-                                kleur_naam=s.kleur_namen.get(hexcode, "")))
+    for rows, is_afval in ((product, False), (afval, True)):
+        for f in rows:
+            if not f.get("gram") or float(f["gram"]) < 0.005:
+                continue
+            hexcode = (f.get("kleur") or "").upper()
+            fils.append(FilamentUse(type=filament_naam_uit_profiel(f.get("profiel"), f.get("type")),
+                                    gram=round(float(f["gram"]), 2), kleur=hexcode,
+                                    kleur_naam=s.kleur_namen.get(hexcode, ""), afval=is_afval))
     total_g = sum(f.gram for f in fils)
     return CalcInput(print_min=round(secs / 60.0, 1), filaments=fils,
                      foutmarge_pct=s.foutmarge_voor(total_g))

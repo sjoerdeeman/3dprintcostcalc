@@ -130,17 +130,18 @@ $("#logo-del").onclick = async () => { await api("DELETE", "/api/logo"); await l
 const calcFields = ["print_min", "stuks_per_plaat", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
                     "testprint_min", "testprint_gram"];
 
-function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "") {
+function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = false) {
   const tr = document.createElement("tr");
   const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
   const hex = /^#[0-9a-fA-F]{6}$/.test(kleur) ? kleur.toUpperCase() : "";
   const naam = kleurNaam || (hex && (state.settings.kleur_namen || {})[hex]) || "";
   tr.innerHTML = `<td>${hex ? `<span class="swatch" title="${hex}" style="background:${hex}"></span>` : ""}</td>
-                  <td><input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"></td>
+                  <td>${afval ? '<span class="tag afval">Afval</span>' : ""}<input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"${afval ? ' style="width:calc(100% - 52px);display:inline-block"' : ""}></td>
                   <td><input class="f-type" list="fil-names" value="${esc(first)}"></td>
                   <td><input class="f-gram" type="number" step="0.01" min="0" value="${gram}"></td>
                   <td><button class="x" title="Verwijderen">✕</button></td>`;
   tr.dataset.kleur = hex;
+  if (afval) { tr.dataset.afval = "1"; tr.classList.add("afval"); }
   $(".x", tr).onclick = () => { tr.remove(); recalc(); };
   $(".f-naam", tr).addEventListener("change", (e) => saveKleurNaam(tr.dataset.kleur, e.target.value.trim()));
   $$(".f-type, .f-gram", tr).forEach(i => i.addEventListener("input", recalc));
@@ -151,7 +152,7 @@ $("#fil-add").onclick = () => { addFilRow(); recalc(); };
 function currentInput() {
   const inp = { filaments: $$("#fil-table tbody tr").map(tr => ({
     type: $(".f-type", tr).value.trim(), gram: num($(".f-gram", tr).value),
-    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(),
+    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), afval: tr.dataset.afval === "1",
   })) };
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
@@ -175,7 +176,7 @@ function setInput(p) {
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
   $("#ontwerp-fields").classList.toggle("hidden", !inp.zelf_ontworpen);
   $("#fil-table tbody").innerHTML = "";
-  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam));
+  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam, f.afval));
   if (!(inp.filaments || []).length) addFilRow();
   if (p.aantal !== undefined) $("#aantal").value = p.aantal;
   if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;
@@ -192,6 +193,8 @@ async function doCalc() {
   const k = r.kost;
   const set = (id, v) => $(id).textContent = v;
   set("#r-filament", euro(k.filament)); set("#r-stroom", euro(k.stroom));
+  set("#r-afval", euro(k.filament_afval));
+  set("#r-afval-g", k.gram_afval ? `(${k.gram_afval.toLocaleString("nl-NL", { maximumFractionDigits: 2 })} g)` : "");
   set("#r-afschrijving", euro(k.afschrijving)); set("#r-foutmarge", euro(k.foutmarge));
   set("#r-plaat", euro(k.plaat_totaal)); set("#r-perstuk", euro(k.per_stuk_print));
   set("#r-test", $("#zelf_ontworpen").checked ? euro(k.testprint_per_stuk) : "-");
@@ -267,19 +270,22 @@ async function applySlice(useSliceName) {
   state.productId = null;
   return j;
 }
-function renderObjecten(objs) {
+function renderObjecten(objs, afval) {
   sliceObjecten = objs || [];
-  $("#obj-box").classList.toggle("hidden", sliceObjecten.length < 2);
+  $("#obj-box").classList.toggle("hidden", sliceObjecten.length < 1);
   $("#obj-table tbody").innerHTML = sliceObjecten.map(o => `
     <tr><td style="width:30px"><input type="checkbox" value="${esc(o.id)}"></td>
       <td>${esc(o.naam)}</td>
       <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
-      <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("");
+      <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("") +
+    ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: purge, prime tower, prime line</td>
+      <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
+      <td class="r">${String(Math.round(afval.reduce((a, r) => a + (r.gram || 0), 0) * 100) / 100).replace(".", ",")} g</td></tr>` : "");
   $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
 }
 $("#slice-use").onclick = async () => {
   const j = await applySlice(true);
-  if (j) { renderObjecten(j.objecten); toast("Slice geladen"); }
+  if (j) { renderObjecten(j.objecten, j.afval); toast("Slice geladen"); }
 };
 $("#slice-select").addEventListener("change", () => renderObjecten([]));
 $("#slice-del").onclick = async () => {
