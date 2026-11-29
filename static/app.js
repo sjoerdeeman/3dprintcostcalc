@@ -337,6 +337,32 @@ function renderObjecten(objs, afval) {
       <td class="r">${String(Math.round(afval.reduce((a, r) => a + (r.gram || 0), 0) * 100) / 100).replace(".", ",")} g</td></tr>` : "");
   $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
 }
+// Objectnamen ontbreken (oranje tip)? Zodra de gebruiker naar Bambu Studio gaat om op Ctrl+S
+// te drukken (pagina uit beeld), elke 3 s kijken of de namen binnen zijn, maximaal 1 minuut.
+let naamPoll = null;
+function stopNaamPoll() { clearInterval(naamPoll); naamPoll = null; }
+function startNaamPoll() {
+  const id = $("#slice-select").value;
+  if (naamPoll || !id || !$("#slice-tip").classList.contains("warn")) return;
+  const eind = Date.now() + 60000;
+  naamPoll = setInterval(async () => {
+    if (Date.now() > eind || $("#slice-select").value !== id || !$("#slice-tip").classList.contains("warn"))
+      return stopNaamPoll();
+    let s;
+    try { s = (await api("GET", "/api/slices")).find(x => String(x.id) === id); } catch { return; }
+    if (!s || !(s.objecten || []).length || s.objecten.some(o => String(o.naam).startsWith("Object "))) return;
+    stopNaamPoll();
+    await loadSlices();
+    const ids = $$("#obj-table input:checked").map(i => i.value);
+    renderObjecten(s.objecten, s.overig || []);
+    $$("#obj-table input").forEach(i => { i.checked = ids.includes(i.value); });
+    if (ids.length) await applySlice(false);
+    toast("Objectnamen bijgewerkt");
+  }, 3000);
+}
+window.addEventListener("blur", startNaamPoll);
+document.addEventListener("visibilitychange", () => { if (document.hidden) startNaamPoll(); });
+
 $("#slice-use").onclick = async () => {
   const j = await applySlice(true);
   if (j) { renderObjecten(j.objecten, j.afval); toast("Slice geladen"); }
