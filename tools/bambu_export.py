@@ -196,15 +196,42 @@ def parse_gcode(path):
     return header, config, extruded_mm, objects
 
 
+def _names_from_model_settings(text):
+    """Bambu 3mf model_settings.config:
+       <object id="2"> <metadata key="name" value="Steam rune magneet 40mm"/> ...
+       <model_instance> <metadata key="object_id" value="2"/> <metadata key="identify_id" value="189"/>"""
+    obj_names = {}
+    for oid, body in re.findall(r'<object\s+id="(\d+)"[^>]*>(.*?)</object>', text, re.S):
+        m = re.search(r'<metadata\s+key="name"\s+value="([^"]*)"', body)
+        if m:
+            obj_names[oid] = m.group(1)
+    out = {}
+    for inst in re.findall(r"<model_instance>(.*?)</model_instance>", text, re.S):
+        mo = re.search(r'key="object_id"\s+value="(\d+)"', inst)
+        mi = re.search(r'key="identify_id"\s+value="(\d+)"', inst)
+        if mo and mi and mo.group(1) in obj_names:
+            out[mi.group(1)] = obj_names[mo.group(1)]
+    return out
+
+
+def neighbour_files(gcode_path):
+    try:
+        return sorted(f"{p.name} ({p.stat().st_size} b)" for p in Path(gcode_path).parent.iterdir() if p.is_file())[:40]
+    except OSError:
+        return []
+
+
 def names_from_neighbours(gcode_path):
     """Zoek objectnamen (id -> naam) in de bestanden naast de tijdelijke G-code
     (Bambu Studio zet daar o.a. plate_*.json en *.config)."""
     names = {}
     folder = Path(gcode_path).parent
-    try:
-        files = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".json", ".config", ".xml")]
-    except OSError:
-        return names
+    files = []
+    for d in (folder, folder.parent):
+        try:
+            files += [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".json", ".config", ".xml", ".model")]
+        except OSError:
+            pass
     for p in files[:30]:
         try:
             if p.stat().st_size > 20_000_000:
@@ -228,6 +255,8 @@ def names_from_neighbours(gcode_path):
                 walk(json.loads(text))
             except ValueError:
                 pass
+        if p.name.lower() == "model_settings.config" or "<model_instance" in text:
+            names.update({k: v for k, v in _names_from_model_settings(text).items() if k not in names})
         for oid, nm in re.findall(r'identify_id="(\d+)"[^>]*?name="([^"]+)"', text):
             names.setdefault(oid, nm)
         for nm, oid in re.findall(r'name="([^"]+)"[^>]*?identify_id="(\d+)"', text):
@@ -429,6 +458,8 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "objecten": objecten,                  # verbruik per object op de plaat
         "overig": overig,                      # purge, prime tower e.d. (niet aan één object)
         "object_markers": (objects or {}).get("markers", [])[:10],   # ter controle
+        "bestanden_naast_gcode": neighbour_files(gcode_path) if objecten and any(
+            o["naam"].startswith("Object ") for o in objecten) else None,
     }
 
 
