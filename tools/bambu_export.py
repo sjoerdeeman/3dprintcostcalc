@@ -156,15 +156,77 @@ def parse_gcode(path):
     return header, config, extruded_mm
 
 
+def _bambu_window_title():
+    """Windows: titel van het Bambu Studio-venster, bijv. 'Slayer helm - Bambu Studio'."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        titles = []
+
+        def exe_of(hwnd):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            h = kernel32.OpenProcess(0x1000, False, pid.value)   # QUERY_LIMITED_INFORMATION
+            if not h:
+                return ""
+            try:
+                buf = ctypes.create_unicode_buffer(1024)
+                size = wintypes.DWORD(1024)
+                if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                    return buf.value
+                return ""
+            finally:
+                kernel32.CloseHandle(h)
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def cb(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n:
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    if "bambu" in exe_of(hwnd).lower():
+                        titles.append(buf.value)
+            return True
+
+        user32.EnumWindows(cb, 0)
+        for t in titles:
+            if "Bambu Studio" in t:
+                return t
+        return titles[0] if titles else None
+    except Exception:
+        return None
+
+
+def _clean_title(title):
+    t = (title or "").strip()
+    for part in (" - Bambu Studio", "Bambu Studio - ", "Bambu Studio"):
+        t = t.replace(part, "")
+    t = t.strip(" *-")
+    for ext in (".gcode.3mf", ".3mf"):
+        if t.lower().endswith(ext):
+            t = t[: -len(ext)]
+    return t.strip() or None
+
+
 def project_name(gcode_path):
-    """Projectnaam uit de naam die Bambu Studio aan de slice geeft."""
-    name = os.environ.get("SLIC3R_PP_OUTPUT_NAME") or ""
-    name = Path(name.replace("\\", "/")).name
+    """Projectnaam. Bambu Studio geeft het script alleen een tijdelijke naam
+    (bijv. '.40520.2.gcode'), dus we lezen de titel van het Bambu Studio-venster."""
+    name = _clean_title(_bambu_window_title())
+    if name and name.lower() not in ("untitled", "naamloos"):
+        return name
+    # Terugval: naam van het G-code-bestand, als dat geen tijdelijke naam is
+    raw = Path((os.environ.get("SLIC3R_PP_OUTPUT_NAME") or "").replace("\\", "/")).name
     for ext in (".gcode.3mf", ".3mf", ".gcode"):
-        if name.lower().endswith(ext):
-            name = name[: -len(ext)]
+        if raw.lower().endswith(ext):
+            raw = raw[: -len(ext)]
             break
-    return name or None
+    if not raw or raw.startswith(".") or re.fullmatch(r"[\d.]+", raw) or raw.lower().startswith("plate_"):
+        return name or None
+    return raw
 
 
 def safe(text, maxlen=60):
@@ -303,8 +365,7 @@ def main(argv):
         header, config, extruded = parse_gcode(gcode_path)
         record = build_record(gcode_path, header, config, extruded)
         stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        record["debug_env"] = {k: v for k, v in os.environ.items() if k.startswith("SLIC3R")}
-        record["debug_argv"] = sys.argv
+        record["venstertitel"] = _bambu_window_title()      # om de projectnaam te controleren
         name = f"{stamp} - {safe(record['project'])} - {safe(record['process_profiel'])}"
         slice_dir = out_dir / name           # eigen map per slice
         slice_dir.mkdir(parents=True, exist_ok=True)
