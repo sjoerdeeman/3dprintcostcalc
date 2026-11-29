@@ -549,6 +549,25 @@ def _save_open(out_dir, items):
     _open_file(out_dir).write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def recent_projects():
+    """Paden van recente projecten uit %APPDATA%\\BambuStudio\\BambuStudio.conf.
+    Na Ctrl+S staat daarin het .3mf-project, met objectnummers en -namen."""
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return []
+    out = []
+    for conf in (Path(appdata) / "BambuStudio" / "BambuStudio.conf",):
+        try:
+            text = conf.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.findall(r'"([^"\r\n]+?\.3mf)"', text, re.I):
+            p = Path(m.replace("\\\\", "\\"))
+            if p not in out:
+                out.append(p)
+    return out[:20]
+
+
 def _watch_dirs(gcode_path):
     dirs = []
     tmp = os.environ.get("TEMP") or os.environ.get("TMP")
@@ -616,6 +635,12 @@ def name_watcher(out_dir):
             try:
                 it_ = d.rglob("*.3mf") if rec else d.glob("*.3mf")
                 files += [p for p in it_ if p.stat().st_mtime >= oldest]
+            except OSError:
+                pass
+        for p in recent_projects():                  # opgeslagen projecten (Ctrl+S)
+            try:
+                if p.is_file() and p.stat().st_mtime >= oldest and p not in files:
+                    files.append(p)
             except OSError:
                 pass
         found = {}
