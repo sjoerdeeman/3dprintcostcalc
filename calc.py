@@ -13,6 +13,8 @@ from dataclasses import dataclass, field, asdict
 class FilamentUse:
     type: str = "PLA Basic"
     gram: float = 0.0
+    kleur: str = ""          # kleurcode uit Bambu Studio, bijv. #757575
+    kleur_naam: str = ""     # bijv. "Ash Grey"
 
 
 @dataclass
@@ -35,7 +37,8 @@ class CalcInput:
     @staticmethod
     def from_dict(d):
         d = dict(d or {})
-        fil = [FilamentUse(**f) for f in d.pop("filaments", [])]
+        fil = [FilamentUse(**{k: v for k, v in f.items() if k in FilamentUse.__dataclass_fields__})
+               for f in d.pop("filaments", [])]
         known = {k: v for k, v in d.items() if k in CalcInput.__dataclass_fields__}
         return CalcInput(filaments=fil, **known)
 
@@ -56,6 +59,7 @@ class Settings:
         "PLA Silk+": 26.0, "PLA Translucent": 25.5, "PETG Translucent": 23.0,
     })
     standaard_filament_prijs: float = 23.0
+    kleur_namen: dict = field(default_factory=dict)   # "#757575" -> "Ash Grey"
     btw_pct: float = 0.0
 
     @property
@@ -169,14 +173,38 @@ def filament_naam_uit_profiel(profiel, type_=""):
     return name.strip() or (type_ or "Onbekend")
 
 
-def input_uit_slice(slice_data, s: Settings) -> CalcInput:
+def input_uit_slice(slice_data, s: Settings, object_ids=None) -> CalcInput:
+    """Invoer uit een slice. Met object_ids alleen die objecten: hun eigen filament
+    plus een deel van purge/prime tower en printtijd, naar verhouding van gewicht."""
     secs = slice_data.get("printtijd_totaal_s") or slice_data.get("printtijd_model_s") or 0
+    objecten = slice_data.get("objecten") or []
+    gekozen = [o for o in objecten if object_ids and str(o.get("id")) in {str(i) for i in object_ids}]
+
+    if gekozen:
+        totaal_obj = sum(o.get("gram", 0) for o in objecten) or 1.0
+        deel = sum(o.get("gram", 0) for o in gekozen) / totaal_obj
+        per_slot = {}
+        info = {}
+        for o in gekozen:
+            for r in o.get("filamenten", []):
+                per_slot[r["slot"]] = per_slot.get(r["slot"], 0.0) + float(r.get("gram") or 0)
+                info[r["slot"]] = r
+        for r in slice_data.get("overig") or []:                 # purge/prime tower naar verhouding
+            per_slot[r["slot"]] = per_slot.get(r["slot"], 0.0) + float(r.get("gram") or 0) * deel
+            info.setdefault(r["slot"], r)
+        bronnen = [{**info[slot], "gram": g} for slot, g in sorted(per_slot.items()) if slot in info]
+        secs = secs * deel
+    else:
+        bronnen = slice_data.get("filamenten", [])
+
     fils = []
-    for f in slice_data.get("filamenten", []):
+    for f in bronnen:
         if not f.get("gram"):
             continue
+        hexcode = (f.get("kleur") or "").upper()
         fils.append(FilamentUse(type=filament_naam_uit_profiel(f.get("profiel"), f.get("type")),
-                                gram=round(float(f["gram"]), 2)))
+                                gram=round(float(f["gram"]), 2), kleur=hexcode,
+                                kleur_naam=s.kleur_namen.get(hexcode, "")))
     total_g = sum(f.gram for f in fils)
     return CalcInput(print_min=round(secs / 60.0, 1), filaments=fils,
                      foutmarge_pct=s.foutmarge_voor(total_g))

@@ -50,11 +50,35 @@ async function loadSettings() {
   $("#s-afschr").textContent = "€ " + j.afschrijving_per_min.toFixed(4).replace(".", ",");
   const fp = $("#filprice-table tbody"); fp.innerHTML = "";
   Object.entries(s.filament_prijzen).forEach(([n, p]) => addPairRow(fp, n, p));
+  renderKleurTable();
   const st = $("#staffel-table tbody"); st.innerHTML = "";
   s.foutmarge_staffel.forEach(([g, p]) => addPairRow(st, g, p, "number"));
   $("#fil-names").innerHTML = Object.keys(s.filament_prijzen).map(n => `<option value="${esc(n)}">`).join("");
   const lp = $("#logo-preview");
   if (j.bedrijf.logo) { lp.src = "/logo?t=" + Date.now(); lp.classList.remove("hidden"); } else lp.classList.add("hidden");
+}
+
+function renderKleurTable() {
+  const tb = $("#kleur-table tbody"); tb.innerHTML = "";
+  const entries = Object.entries(state.settings.kleur_namen || {});
+  if (!entries.length) tb.innerHTML = `<tr><td colspan="4" class="hint">Nog geen kleurnamen.</td></tr>`;
+  entries.sort((a, b) => a[1].localeCompare(b[1])).forEach(([hex, naam]) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><span class="swatch" style="background:${esc(hex)}"></span></td><td>${esc(hex)}</td>
+      <td><input value="${esc(naam)}"></td><td><button class="x" title="Verwijderen">✕</button></td>`;
+    tr.dataset.hex = hex;
+    $(".x", tr).onclick = () => tr.remove();
+    tb.appendChild(tr);
+  });
+}
+
+async function saveKleurNaam(hex, naam) {
+  hex = (hex || "").toUpperCase();
+  if (!/^#[0-9A-F]{6}$/.test(hex)) return;
+  if ((state.settings.kleur_namen || {})[hex] === naam) return;
+  const r = await api("POST", "/api/kleurnaam", { kleur: hex, naam });
+  state.settings.kleur_namen = r.kleur_namen;
+  renderKleurTable();
 }
 
 function addPairRow(tbody, a = "", b = "", typeA = "text") {
@@ -79,6 +103,10 @@ $("#settings-save").onclick = async () => {
   s.foutmarge_staffel = $$("#staffel-table tbody tr").map(tr => $$("input", tr).map(i => num(i.value)))
     .filter(([g]) => g > 0).sort((a, b) => a[0] - b[0]);
   if (!s.foutmarge_staffel.length) s.foutmarge_staffel = [[999999, 0]];
+  s.kleur_namen = {};
+  $$("#kleur-table tbody tr[data-hex]").forEach(tr => {
+    const n = $("input", tr).value.trim(); if (n) s.kleur_namen[tr.dataset.hex] = n;
+  });
   const bedrijf = {}; $$("[data-b]").forEach(i => bedrijf[i.dataset.b] = i.value.trim());
   const app = {};
   for (const k of ["offerte_geldig_dagen", "betaaltermijn_dagen"]) app[k] = parseInt($("#a-" + k).value) || 1;
@@ -102,22 +130,34 @@ $("#logo-del").onclick = async () => { await api("DELETE", "/api/logo"); await l
 const calcFields = ["print_min", "stuks_per_plaat", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
                     "testprint_min", "testprint_gram"];
 
-function addFilRow(type = "", gram = 0) {
+function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "") {
   const tr = document.createElement("tr");
   const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
-  tr.innerHTML = `<td><input list="fil-names" value="${esc(first)}"></td>
-                  <td><input type="number" step="0.01" min="0" value="${gram}"></td>
+  const hex = /^#[0-9a-fA-F]{6}$/.test(kleur) ? kleur.toUpperCase() : "";
+  const naam = kleurNaam || (hex && (state.settings.kleur_namen || {})[hex]) || "";
+  tr.innerHTML = `<td><input type="color" class="f-kleur" value="${hex || "#FFFFFF"}"></td>
+                  <td><input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"></td>
+                  <td><input class="f-type" list="fil-names" value="${esc(first)}"></td>
+                  <td><input class="f-gram" type="number" step="0.01" min="0" value="${gram}"></td>
                   <td><button class="x" title="Verwijderen">✕</button></td>`;
+  tr.dataset.kleur = hex;
   $(".x", tr).onclick = () => { tr.remove(); recalc(); };
-  $$("input", tr).forEach(i => i.addEventListener("input", recalc));
+  $(".f-kleur", tr).addEventListener("input", (e) => {
+    tr.dataset.kleur = e.target.value.toUpperCase();
+    const known = (state.settings.kleur_namen || {})[tr.dataset.kleur];
+    if (known) $(".f-naam", tr).value = known;
+  });
+  $(".f-naam", tr).addEventListener("change", (e) => saveKleurNaam(tr.dataset.kleur, e.target.value.trim()));
+  $$(".f-type, .f-gram", tr).forEach(i => i.addEventListener("input", recalc));
   $("#fil-table tbody").appendChild(tr);
 }
 $("#fil-add").onclick = () => { addFilRow(); recalc(); };
 
 function currentInput() {
-  const inp = { filaments: $$("#fil-table tbody tr").map(tr => {
-    const [t, g] = $$("input", tr); return { type: t.value.trim(), gram: num(g.value) };
-  }) };
+  const inp = { filaments: $$("#fil-table tbody tr").map(tr => ({
+    type: $(".f-type", tr).value.trim(), gram: num($(".f-gram", tr).value),
+    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(),
+  })) };
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
@@ -140,7 +180,7 @@ function setInput(p) {
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
   $("#ontwerp-fields").classList.toggle("hidden", !inp.zelf_ontworpen);
   $("#fil-table tbody").innerHTML = "";
-  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram));
+  (inp.filaments || []).forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam));
   if (!(inp.filaments || []).length) addFilRow();
   if (p.aantal !== undefined) $("#aantal").value = p.aantal;
   if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;
@@ -219,14 +259,34 @@ async function loadSlices(keep = true) {
   if (keep && prev && state.slices.some(s => String(s.id) === prev)) sel.value = prev;
 }
 $("#slice-refresh").onclick = () => loadSlices();
-$("#slice-use").onclick = async () => {
+let sliceObjecten = [];
+async function applySlice(useSliceName) {
   const id = $("#slice-select").value; if (!id) return;
-  const j = await api("GET", `/api/slices/${id}/input`);
-  const keepName = $("#naam").value.trim();
-  setInput({ naam: keepName || j.project || "", input: { ...currentInput(), ...j.input } });
+  const ids = $$("#obj-table input:checked").map(i => i.value);
+  const j = await api("GET", `/api/slices/${id}/input` + (ids.length ? `?objecten=${ids.join(",")}` : ""));
+  const naam = ids.length ? j.naam : ($("#naam").value.trim() && !useSliceName ? $("#naam").value.trim() : (j.project || ""));
+  const sel = sliceObjecten.filter(o => ids.includes(String(o.id)));
+  const zelfde = sel.length > 1 && sel.every(o => o.naam === sel[0].naam);
+  const stuks = zelfde ? sel.length : (ids.length ? 1 : currentInput().stuks_per_plaat);
+  setInput({ naam, input: { ...currentInput(), ...j.input, stuks_per_plaat: stuks } });
   state.productId = null;
-  toast("Slice geladen");
+  return j;
+}
+function renderObjecten(objs) {
+  sliceObjecten = objs || [];
+  $("#obj-box").classList.toggle("hidden", sliceObjecten.length < 2);
+  $("#obj-table tbody").innerHTML = sliceObjecten.map(o => `
+    <tr><td style="width:30px"><input type="checkbox" value="${esc(o.id)}"></td>
+      <td>${esc(o.naam)}</td>
+      <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
+      <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("");
+  $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
+}
+$("#slice-use").onclick = async () => {
+  const j = await applySlice(true);
+  if (j) { renderObjecten(j.objecten); toast("Slice geladen"); }
 };
+$("#slice-select").addEventListener("change", () => renderObjecten([]));
 $("#slice-del").onclick = async () => {
   const id = $("#slice-select").value; if (!id || !confirm("Deze slice uit de lijst verwijderen?")) return;
   await api("DELETE", `/api/slices/${id}`); loadSlices(false);

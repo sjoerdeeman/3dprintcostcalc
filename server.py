@@ -6,6 +6,7 @@ In Docker:        zie Dockerfile / docker-compose.yml
 """
 
 import os
+import re
 import threading
 from dataclasses import asdict, fields
 from datetime import date, timedelta
@@ -134,6 +135,24 @@ def delete_logo():
     return jsonify(ok=True)
 
 
+@app.post("/api/kleurnaam")
+def save_colour_name():
+    """Onthoud een kleurnaam voor een kleurcode (wordt aangeroepen vanuit de calculatie)."""
+    d = body()
+    hexcode = (d.get("kleur") or "").strip().upper()
+    if not re.fullmatch(r"#[0-9A-F]{6}", hexcode):
+        return jsonify(error="Ongeldige kleurcode"), 400
+    with LOCK:
+        s = store.settings()
+        naam = (d.get("naam") or "").strip()
+        if naam:
+            s.kleur_namen[hexcode] = naam
+        else:
+            s.kleur_namen.pop(hexcode, None)
+        store.save_settings(s)
+    return jsonify(ok=True, kleur_namen=s.kleur_namen)
+
+
 # ====================================================================== slices
 
 @app.get("/api/slices")
@@ -163,8 +182,11 @@ def delete_slice(sid):
 def slice_input(sid):
     for s in store.slices(10000):
         if s["id"] == sid:
-            return jsonify(input=calc.input_uit_slice(s, store.settings()).to_dict(),
-                           project=s.get("project"))
+            ids = [x for x in (request.args.get("objecten") or "").split(",") if x]
+            namen = [o["naam"] for o in s.get("objecten") or [] if str(o.get("id")) in ids]
+            return jsonify(input=calc.input_uit_slice(s, store.settings(), ids).to_dict(),
+                           project=s.get("project"), objecten=s.get("objecten") or [],
+                           naam=(" + ".join(dict.fromkeys(namen)) if namen else s.get("project")))
     abort(404)
 
 

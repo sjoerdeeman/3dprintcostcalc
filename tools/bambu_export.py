@@ -89,11 +89,46 @@ def parse_gcode(path):
     re_tool = re.compile(r"^T(\d+)\s*(?:;.*)?$")
     re_e = re.compile(r"\bE(-?\d*\.?\d+)")
 
+    # Per object bijhouden (verschillende manieren waarop slicers objecten markeren)
+    obj = None                                   # huidig object-id of -naam
+    per_obj = {}                                 # obj -> {tool: mm}
+    obj_names = {}                               # obj -> naam (als de G-code die geeft)
+    markers = []                                 # voorbeelden voor controle
+    re_obj_start = [
+        re.compile(r"start printing object, unique label id:\s*(\d+)", re.I),          # Bambu Studio
+        re.compile(r"^;\s*printing object\s+(.+?)\s+id:(\d+)\s+copy\s+(\d+)", re.I),  # Prusa-stijl
+        re.compile(r"EXCLUDE_OBJECT_START\s+NAME=['\"]?([^'\"\s]+)", re.I),             # Klipper-stijl
+    ]
+    re_obj_stop = re.compile(r"(stop printing object|EXCLUDE_OBJECT_END)", re.I)
+    re_obj_define = re.compile(r"EXCLUDE_OBJECT_DEFINE\s+NAME=['\"]?([^'\"\s]+)", re.I)
+
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for raw in f:
             line = raw.strip()
             if not line:
                 continue
+
+            low = line.lower()
+            if "object" in low and len(markers) < 25 and line[:60] not in markers:
+                if not any(line[:30] == m[:30] for m in markers):
+                    markers.append(line[:120])
+            if "object" in low:
+                started = False
+                for i, rx in enumerate(re_obj_start):
+                    mo = rx.search(line)
+                    if mo:
+                        if i == 1:
+                            obj = f"{mo.group(2)}"
+                            obj_names.setdefault(obj, mo.group(1))
+                        else:
+                            obj = mo.group(1)
+                        started = True
+                        break
+                if not started and re_obj_stop.search(line):
+                    obj = None
+                md = re_obj_define.search(line)
+                if md:
+                    obj_names.setdefault(md.group(1), md.group(1))
 
             if line.startswith(";"):
                 if "HEADER_BLOCK_START" in line:
@@ -152,8 +187,52 @@ def parse_gcode(path):
                         last_e = e
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
+                        key = obj if obj is not None else "_overig"
+                        d = per_obj.setdefault(key, {})
+                        d[tool] = d.get(tool, 0.0) + delta
 
-    return header, config, extruded_mm
+    objects = {"per_obj": per_obj, "names": obj_names, "markers": markers,
+               "names_from_files": names_from_neighbours(path)}
+    return header, config, extruded_mm, objects
+
+
+def names_from_neighbours(gcode_path):
+    """Zoek objectnamen (id -> naam) in de bestanden naast de tijdelijke G-code
+    (Bambu Studio zet daar o.a. plate_*.json en *.config)."""
+    names = {}
+    folder = Path(gcode_path).parent
+    try:
+        files = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".json", ".config", ".xml")]
+    except OSError:
+        return names
+    for p in files[:30]:
+        try:
+            if p.stat().st_size > 20_000_000:
+                continue
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if p.suffix.lower() == ".json":
+            try:
+                def walk(o):
+                    if isinstance(o, dict):
+                        oid = o.get("id", o.get("identify_id"))
+                        nm = o.get("name")
+                        if oid is not None and isinstance(nm, str) and nm:
+                            names.setdefault(str(oid), nm)
+                        for v in o.values():
+                            walk(v)
+                    elif isinstance(o, list):
+                        for v in o:
+                            walk(v)
+                walk(json.loads(text))
+            except ValueError:
+                pass
+        for oid, nm in re.findall(r'identify_id="(\d+)"[^>]*?name="([^"]+)"', text):
+            names.setdefault(oid, nm)
+        for nm, oid in re.findall(r'name="([^"]+)"[^>]*?identify_id="(\d+)"', text):
+            names.setdefault(oid, nm)
+    return names
 
 
 def _bambu_window_title():
@@ -236,7 +315,7 @@ def safe(text, maxlen=60):
     return text[:maxlen].strip() or "onbekend"
 
 
-def build_record(gcode_path, header, config, extruded_mm):
+def build_record(gcode_path, header, config, extruded_mm, objects=None):
     def h(*keys):
         for k in keys:
             if k in header:
@@ -297,6 +376,38 @@ def build_record(gcode_path, header, config, extruded_mm):
 
     total_len = to_float(h("total filament length [mm]"))
 
+    # ---- verbruik per object
+    def mm_to_g(i, mm):
+        dens = at(densities, i) or 1.24
+        diam = at(diameters, i) or 1.75
+        return (mm / 10.0) * math.pi * (diam / 20.0) ** 2 * dens
+
+    fil_by_slot = {f["slot"] - 1: f for f in filaments}
+    objecten, overig = [], []
+    if objects and objects.get("per_obj"):
+        names = {**objects.get("names_from_files", {}), **objects.get("names", {})}
+        for key, tools in objects["per_obj"].items():
+            rows = []
+            for i, mm in sorted(tools.items()):
+                g = mm_to_g(i, mm)
+                if g < 0.005:
+                    continue
+                f = fil_by_slot.get(i, {})
+                rows.append({"slot": i + 1, "type": f.get("type"), "kleur": f.get("kleur"),
+                             "profiel": f.get("profiel"), "gram": round(g, 2)})
+            if not rows:
+                continue
+            if key == "_overig":
+                overig = rows
+            else:
+                naam = names.get(str(key)) or f"Object {key}"
+                for ext in (".stl", ".3mf", ".obj", ".step", ".stp"):
+                    if naam.lower().endswith(ext):
+                        naam = naam[: -len(ext)]
+                objecten.append({"id": str(key), "naam": naam, "filamenten": rows,
+                                 "gram": round(sum(r["gram"] for r in rows), 2)})
+        objecten.sort(key=lambda o: -o["gram"])
+
     return {
         "geexporteerd_op": datetime.now().isoformat(timespec="seconds"),
         "gcode_bestand": str(gcode_path),
@@ -314,6 +425,9 @@ def build_record(gcode_path, header, config, extruded_mm):
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,
+        "objecten": objecten,                  # verbruik per object op de plaat
+        "overig": overig,                      # purge, prime tower e.d. (niet aan één object)
+        "object_markers": (objects or {}).get("markers", [])[:10],   # ter controle
     }
 
 
@@ -362,8 +476,8 @@ def main(argv):
 
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        header, config, extruded = parse_gcode(gcode_path)
-        record = build_record(gcode_path, header, config, extruded)
+        header, config, extruded, objects = parse_gcode(gcode_path)
+        record = build_record(gcode_path, header, config, extruded, objects)
         stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         record["venstertitel"] = _bambu_window_title()      # om de projectnaam te controleren
         name = f"{stamp} - {safe(record['project'])} - {safe(record['process_profiel'])}"

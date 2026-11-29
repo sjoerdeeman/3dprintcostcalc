@@ -31,6 +31,12 @@
           <button id="slice-del" class="ghost" title="Slice uit de lijst verwijderen">🗑</button>
           <button id="slice-refresh" class="ghost" title="Vernieuwen">⟳</button>
         </div>
+        <div id="obj-box" class="hidden">
+          <h3>Objecten op de plaat</h3>
+          <p class="hint">Vink aan voor welk object (of welke objecten) je rekent. Purge/prime tower en printtijd
+            worden naar verhouding van gewicht verdeeld. Niets aangevinkt = hele plaat.</p>
+          <table class="list" id="obj-table"><tbody></tbody></table>
+        </div>
       </div>
 
       <div class="card">
@@ -41,7 +47,7 @@
           <label>Stuks per plaat <input id="stuks_per_plaat" type="number" step="1" min="1" value="1"></label>
         </div>
         <table class="edit" id="fil-table">
-          <thead><tr><th>Filament</th><th style="width:110px">Gram</th><th style="width:36px"></th></tr></thead>
+          <thead><tr><th style="width:44px">Kleur</th><th>Kleurnaam</th><th>Filament</th><th style="width:100px">Gram</th><th style="width:36px"></th></tr></thead>
           <tbody></tbody>
         </table>
         <button id="fil-add" class="ghost">+ Filament</button>
@@ -252,6 +258,15 @@
           <tbody></tbody>
         </table>
         <button id="filprice-add" class="ghost">+ Filament</button>
+      </div>
+      <div class="card">
+        <h2>Kleurnamen</h2>
+        <p class="hint">Bambu Studio geeft alleen een kleurcode door. Een naam die je bij de calculatie invult,
+          wordt hier onthouden en daarna automatisch ingevuld.</p>
+        <table class="edit" id="kleur-table">
+          <thead><tr><th style="width:44px"></th><th style="width:110px">Kleurcode</th><th>Naam</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
       <div class="card">
         <h2>Bedrijfsgegevens</h2>
