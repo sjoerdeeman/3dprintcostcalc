@@ -20,6 +20,7 @@ from storage import DATA_DIR, Store, document_totalen
 
 app = Flask(__name__)
 store = Store()
+store.dedupe_slices()
 LOCK = threading.Lock()          # SQLite: één schrijver tegelijk
 VERSION = os.environ.get("APP_VERSION", "dev")
 

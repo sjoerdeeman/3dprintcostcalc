@@ -163,16 +163,48 @@ class Store:
 
     # ---------------------------------------------------------- slices
     def slices(self, limit=200):
-        rows = self.db.execute("SELECT * FROM slices ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        rows = self.db.execute("SELECT * FROM slices ORDER BY ontvangen DESC, id DESC LIMIT ?", (limit,)).fetchall()
         return [{"id": r["id"], "ontvangen": r["ontvangen"], **json.loads(r["data"])} for r in rows]
 
     def add_slice(self, data):
+        """Nieuwe slice opslaan. Is hij inhoudelijk gelijk aan een eerdere slice (alleen
+        datum/tijd anders), dan wordt die eerdere bijgewerkt in plaats van een nieuwe regel."""
         from datetime import datetime
+        now = datetime.now().isoformat(timespec="seconds")
+        fp = slice_fingerprint(data)
+        for r in self.db.execute("SELECT id, data FROM slices").fetchall():
+            old = json.loads(r["data"])
+            if slice_fingerprint(old) == fp:
+                old["keer_gesliced"] = int(old.get("keer_gesliced", 1)) + 1
+                old["eerste_keer"] = old.get("eerste_keer") or old.get("geexporteerd_op")
+                old["geexporteerd_op"] = data.get("geexporteerd_op", now)
+                self.db.execute("UPDATE slices SET ontvangen=?, data=? WHERE id=?",
+                                (now, json.dumps(old, ensure_ascii=False), r["id"]))
+                self.db.commit()
+                return r["id"]
+        data = {**data, "keer_gesliced": 1}
         cur = self.db.execute("INSERT INTO slices(ontvangen, data) VALUES(?, ?)",
-                              (datetime.now().isoformat(timespec="seconds"),
-                               json.dumps(data, ensure_ascii=False)))
+                              (now, json.dumps(data, ensure_ascii=False)))
         self.db.commit()
         return cur.lastrowid
+
+    def dedupe_slices(self):
+        """Eenmalig: dubbele slices die al in de database staan samenvoegen."""
+        seen = {}
+        for r in self.db.execute("SELECT id, ontvangen, data FROM slices ORDER BY ontvangen, id").fetchall():
+            d = json.loads(r["data"])
+            fp = slice_fingerprint(d)
+            if fp in seen:
+                keep_id, keep = seen[fp]
+                keep["keer_gesliced"] = int(keep.get("keer_gesliced", 1)) + int(d.get("keer_gesliced", 1))
+                keep["eerste_keer"] = keep.get("eerste_keer") or keep.get("geexporteerd_op")
+                keep["geexporteerd_op"] = d.get("geexporteerd_op")
+                self.db.execute("UPDATE slices SET ontvangen=?, data=? WHERE id=?",
+                                (r["ontvangen"], json.dumps(keep, ensure_ascii=False), keep_id))
+                self.db.execute("DELETE FROM slices WHERE id=?", (r["id"],))
+            else:
+                seen[fp] = (r["id"], d)
+        self.db.commit()
 
     def delete_slice(self, sid):
         self.db.execute("DELETE FROM slices WHERE id=?", (sid,))
@@ -183,6 +215,24 @@ class Store:
             if d["id"] == did:
                 return d
         return None
+
+
+def slice_fingerprint(d):
+    """Alles wat de print bepaalt, zonder datum/tijd, tijdelijke bestandsnamen en object-id's."""
+    def r2(x):
+        try:
+            return round(float(x), 1)
+        except (TypeError, ValueError):
+            return None
+    key = {
+        "project": d.get("project"), "profiel": d.get("process_profiel"), "printer": d.get("printer"),
+        "tijd": d.get("printtijd_totaal_s"), "lagen": d.get("lagen"), "gram": r2(d.get("totaal_gram")),
+        "fil": sorted((f.get("slot"), f.get("profiel"), (f.get("kleur") or "").upper(), r2(f.get("gram")))
+                      for f in d.get("filamenten", [])),
+        "obj": sorted((o.get("naam") if not str(o.get("naam", "")).startswith("Object ") else "",
+                       r2(o.get("gram"))) for o in d.get("objecten") or []),
+    }
+    return json.dumps(key, sort_keys=True, default=str)
 
 
 def document_totalen(doc, btw_pct):

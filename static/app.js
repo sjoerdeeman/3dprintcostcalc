@@ -255,7 +255,8 @@ async function loadSlices(keep = true) {
   state.slices = await api("GET", "/api/slices");
   sel.innerHTML = state.slices.length ? state.slices.map(s => {
     const label = `${(s.geexporteerd_op || s.ontvangen || "").replace("T", " ").slice(0, 16)} – ${s.project || "onbekend"} – ${s.process_profiel || ""}`;
-    const extra = s.totaal_gram ? ` [${s.printtijd_totaal || ""}, ${s.totaal_gram} g]` : "";
+    const extra = (s.totaal_gram ? ` [${s.printtijd_totaal || ""}, ${s.totaal_gram} g]` : "") +
+                  ((s.keer_gesliced || 1) > 1 ? ` (${s.keer_gesliced}×)` : "");
     return `<option value="${s.id}">${esc(label + extra)}</option>`;
   }).join("") : `<option value="">(nog geen slices ontvangen)</option>`;
   if (keep && prev && state.slices.some(s => String(s.id) === prev)) sel.value = prev;
