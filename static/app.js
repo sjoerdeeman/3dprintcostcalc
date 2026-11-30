@@ -37,6 +37,116 @@ function showTab(name) {
   if (name === "docs") loadDocs();
 }
 
+// ====================================================================== toebehoren
+// Instellingen: lijst met categorie, naam, afmeting, prijs per 1/10/100/1000 -> prijs per stuk.
+// Calculatie: onbeperkt toebehoren kiezen met een aantal per stuk.
+const NIEUWE_CAT = "__nieuw";
+const euro4 = v => "€ " + (+v || 0).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(+v || 0) < 0.1 ? 5 : 3 });
+const stukprijs = t => (+t.prijs || 0) / ((+t.per || 1) > 0 ? +t.per : 1);
+let tbCats = [];
+function catOpties(gekozen) {
+  return tbCats.map(c => `<option${c === gekozen ? " selected" : ""}>${esc(c)}</option>`).join("") +
+         `<option value="${NIEUWE_CAT}">+ Nieuwe categorie…</option>`;
+}
+function tbsPerStuk(tr) {
+  $(".tbs-stuk", tr).textContent = euro4(stukprijs({ prijs: num($(".tbs-prijs", tr).value), per: num($(".tbs-per", tr).value) }));
+}
+function addTbsRow(t = {}) {
+  const tr = document.createElement("tr");
+  tr.dataset.id = t.id || ("t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+  const cat = t.categorie || tbCats[0] || "Overig";
+  if (!tbCats.includes(cat)) tbCats.push(cat);
+  tr.innerHTML = `<td><select class="tbs-cat">${catOpties(cat)}</select></td>
+    <td><input class="tbs-naam" placeholder="bijv. M3 bout galvanized" value="${esc(t.naam || "")}"></td>
+    <td><input class="tbs-afm" placeholder="bijv. M3 x 30 mm" value="${esc(t.afmeting || "")}"></td>
+    <td><input class="tbs-prijs" type="number" step="0.01" min="0" value="${esc(t.prijs ?? "")}"></td>
+    <td><select class="tbs-per">${[1, 10, 100, 1000].map(n => `<option value="${n}"${+(t.per || 1) === n ? " selected" : ""}>per ${n.toLocaleString("nl-NL")}</option>`).join("")}</select></td>
+    <td class="r tbs-stuk"></td>
+    <td><button class="x" title="Verwijderen" type="button">✕</button></td>`;
+  const catSel = $(".tbs-cat", tr);
+  catSel.dataset.vorige = cat;
+  catSel.addEventListener("change", () => {
+    if (catSel.value !== NIEUWE_CAT) { catSel.dataset.vorige = catSel.value; return; }
+    const naam = (prompt("Naam van de nieuwe categorie:") || "").trim();
+    if (naam && !tbCats.includes(naam)) tbCats.push(naam);
+    // alle keuzelijsten bijwerken, met behoud van ieders keuze
+    $$("#tbs-table .tbs-cat").forEach(s => { const v = s === catSel ? (naam || s.dataset.vorige) : s.value; s.innerHTML = catOpties(v); s.dataset.vorige = v; });
+  });
+  $$(".tbs-prijs, .tbs-per", tr).forEach(i => i.addEventListener("input", () => tbsPerStuk(tr)));
+  $(".tbs-per", tr).addEventListener("change", () => tbsPerStuk(tr));
+  $(".x", tr).onclick = () => tr.parentNode.removeChild(tr);
+  $("#tbs-table tbody").appendChild(tr);
+  tbsPerStuk(tr);
+  return tr;
+}
+$("#tbs-add").onclick = () => $(".tbs-naam", addTbsRow()).focus();
+function tbsLaden(s) {
+  tbCats = [...(s.toebehoren_categorieen || [])];
+  $("#tbs-table tbody").innerHTML = "";
+  (s.toebehoren || []).forEach(t => addTbsRow(t));
+  tbVulKeuzes();
+}
+function tbsUitTabel() {
+  const lijst = $$("#tbs-table tbody tr").map(tr => ({
+    id: tr.dataset.id, categorie: $(".tbs-cat", tr).value === NIEUWE_CAT ? "Overig" : $(".tbs-cat", tr).value,
+    naam: $(".tbs-naam", tr).value.trim(), afmeting: $(".tbs-afm", tr).value.trim(),
+    prijs: num($(".tbs-prijs", tr).value), per: num($(".tbs-per", tr).value) || 1,
+  })).filter(t => t.naam);
+  return { toebehoren: lijst, toebehoren_categorieen: [...new Set([...tbCats, ...lijst.map(t => t.categorie)])] };
+}
+
+// --- calculatie
+function tbOpties(gekozen) {
+  const lijst = state.settings?.toebehoren || [];
+  const cats = [...new Set(lijst.map(t => t.categorie || "Overig"))];
+  return `<option value="">– kies –</option>` + cats.map(c => `<optgroup label="${esc(c)}">` +
+    lijst.filter(t => (t.categorie || "Overig") === c).map(t =>
+      `<option value="${esc(t.id)}"${t.id === gekozen ? " selected" : ""}>${esc(t.naam)}${t.afmeting ? " · " + esc(t.afmeting) : ""} (${euro4(stukprijs(t))}/st)</option>`).join("") +
+    `</optgroup>`).join("");
+}
+function tbKosten(tr) {
+  const t = (state.settings?.toebehoren || []).find(x => x.id === $(".tb-keuze", tr).value);
+  const stuk = t ? stukprijs(t) : (+tr.dataset.prijsStuk || 0);
+  $(".tb-kosten", tr).textContent = euro4(stuk * num($(".tb-aantal", tr).value));
+}
+function addTbRow(r = {}) {
+  const tr = document.createElement("tr");
+  tr.dataset.naam = r.naam || ""; tr.dataset.prijsStuk = r.prijs_stuk || "";
+  tr.innerHTML = `<td><select class="tb-keuze">${tbOpties(r.id)}</select></td>
+    <td><input class="tb-aantal" type="number" min="0" step="1" value="${esc(r.aantal ?? 1)}"></td>
+    <td class="r tb-kosten"></td>
+    <td><button class="x" title="Verwijderen" type="button">✕</button></td>`;
+  // bestaat het toebehoren niet meer in Instellingen? toon dan de bewaarde naam
+  if (r.id && !(state.settings?.toebehoren || []).some(t => t.id === r.id))
+    $(".tb-keuze", tr).insertAdjacentHTML("beforeend", `<option value="${esc(r.id)}" selected>${esc(r.naam || "verwijderd toebehoren")} (niet meer in Instellingen)</option>`);
+  $(".tb-keuze", tr).addEventListener("change", () => { tbKosten(tr); recalc(); });
+  $(".tb-aantal", tr).addEventListener("input", () => { tbKosten(tr); recalc(); });
+  $(".x", tr).onclick = () => { tr.parentNode.removeChild(tr); recalc(); };
+  $("#tb-table tbody").appendChild(tr);
+  tbKosten(tr);
+  return tr;
+}
+$("#tb-add").onclick = () => {
+  if (!(state.settings?.toebehoren || []).length) { toast("Voeg eerst toebehoren toe bij Instellingen → Toebehoren"); return; }
+  $(".tb-keuze", addTbRow()).focus();
+};
+function tbVulKeuzes() {          // na het wijzigen van Instellingen de keuzelijsten verversen
+  $$("#tb-table tbody tr").forEach(tr => { const v = $(".tb-keuze", tr).value; $(".tb-keuze", tr).innerHTML = tbOpties(v); tbKosten(tr); });
+  $("#tb-leeg").textContent = (state.settings?.toebehoren || []).length ? "" : "Nog geen toebehoren. Voeg ze toe bij Instellingen → Toebehoren.";
+}
+function tbUitCalc() {
+  return $$("#tb-table tbody tr").map(tr => {
+    const id = $(".tb-keuze", tr).value, t = (state.settings?.toebehoren || []).find(x => x.id === id);
+    return { id, aantal: num($(".tb-aantal", tr).value),
+             naam: t ? [t.naam, t.afmeting].filter(Boolean).join(" · ") : tr.dataset.naam,
+             prijs_stuk: t ? stukprijs(t) : (+tr.dataset.prijsStuk || 0) };
+  }).filter(r => r.id);
+}
+function tbNaarCalc(lijst) {
+  $("#tb-table tbody").innerHTML = "";
+  (lijst || []).forEach(r => addTbRow(r));
+}
+
 // ====================================================================== instellingen
 // Printers (Instellingen). Per printer een blok met merk/model (kiezen uit static/printers.json
 // of zelf typen), aanschafprijs, gebruik (uren per week, terugverdienjaren), levensduur en
@@ -194,6 +304,7 @@ async function loadSettings() {
   $$("[data-b]").forEach(i => i.value = j.bedrijf[i.dataset.b] || "");
   const fp = $("#filprice-table tbody"); fp.innerHTML = "";
   j.prijslijst.forEach(r => addPrijsRow(fp, r.merk, r.type, r.prijs));
+  tbsLaden(s);
   // merken: bekende filamentmerken + wat je al gebruikt
   const merken = new Set(["Bambu Lab", "Polymaker", "Prusament", "eSun", "Elegoo", "Sunlu", "Jayo", "Creality",
                           "Overture", "Extrudr", "Fiberlogy", "Kingroon", "Anycubic", ...j.prijslijst.map(r => r.merk).filter(Boolean)]);
@@ -259,6 +370,7 @@ $("#settings-save").onclick = async () => {
   s.filament_prijslijst = $$("#filprice-table tbody tr").map(tr => ({
     merk: $(".fp-merk", tr).value.trim(), type: $(".fp-type", tr).value.trim(), prijs: num($(".fp-prijs", tr).value),
   })).filter(r => r.type);
+  Object.assign(s, tbsUitTabel());
   s.filament_prijzen = {};                               // oude vorm (alleen soort), voor terugval
   s.filament_prijslijst.forEach(r => { if (!(r.type in s.filament_prijzen)) s.filament_prijzen[r.type] = r.prijs; });
   s.foutmarge_staffel = $$("#staffel-table tbody tr").map(tr => $$("input", tr).map(i => num(i.value)))
@@ -334,6 +446,7 @@ function currentInput() {
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.print_min = duurNaarMin($("#print_min").value);
   inp.printer_id = $("#printer_id").value || "";
+  inp.toebehoren = tbUitCalc();
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
   inp.zelf_ontworpen = $("#zelf_ontworpen").checked;
@@ -355,6 +468,7 @@ function setInput(p) {
   state.productId = p.id || null;
   calcFields.forEach(k => { if (inp[k] !== undefined) $("#" + k).value = inp[k]; });
   $("#print_min").value = minNaarDuur(inp.print_min || 0);
+  tbNaarCalc(inp.toebehoren);
   // printer van het product, anders (of als die niet meer bestaat) de standaardprinter
   $("#printer_id").value = (state.printers || []).some(p => p.id === inp.printer_id) ? inp.printer_id : (state.standaardPrinter || "");
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
@@ -389,6 +503,9 @@ async function doCalc() {
   set("#r-printer", k.printer_naam ? `(${k.printer_naam})` : ""); set("#r-foutmarge", euro(k.foutmarge));
   set("#r-plaat", euro(k.plaat_totaal)); set("#r-perstuk", euro(k.per_stuk_print));
   set("#r-test", $("#zelf_ontworpen").checked ? euro(k.testprint_per_stuk) : "-");
+  set("#r-toebehoren", k.toebehoren_per_stuk ? euro(k.toebehoren_per_stuk) : "-");
+  const nTb = (k.toebehoren_regels || []).reduce((a, x) => a + x.aantal, 0);
+  set("#r-toebehoren-n", nTb ? `(${nTb.toLocaleString("nl-NL")} st)` : "");
   set("#r-kostprijs", euro(k.kostprijs_per_stuk));
   const unk = [...new Set(k.onbekende_filamenten)];
   set("#r-warn", unk.length ? `Geen prijs bekend voor: ${unk.join(", ")}. Standaardprijs gebruikt — voeg ze toe bij Instellingen.` : "");
@@ -419,7 +536,7 @@ $("#fout-auto").onclick = () => {
   $("#foutmarge_pct").value = v; recalc();
 };
 const EMPTY_INPUT = { print_min: 0, stuks_per_plaat: 1, eenheid: "stuk", onderdelen_per_set: 2, foutmarge_pct: 0, ontwerp_min: 0, verwacht_aantal: 1,
-                      testprint_min: 0, testprint_gram: 0, zelf_ontworpen: false, filaments: [] };
+                      testprint_min: 0, testprint_gram: 0, zelf_ontworpen: false, filaments: [], toebehoren: [] };
 $("#calc-clear").onclick = () => setInput({ input: EMPTY_INPUT, aantal: 1, winst_pct: 25, vaste_prijs: 0, prijs_bron: "A" });
 
 $("#save-product").onclick = async () => {
@@ -518,7 +635,7 @@ async function applySlice(useSliceName) {
   if (eenheid === "set" && ops > sel.length && sel.length > 1) ops = sel.length;
   lastSelCount = sel.length;
   const perPlaat = perPlaatVoor(sel.length, eenheid, ops, cur.stuks_per_plaat);
-  setInput({ naam, input: { ...cur, ...j.input, printer_id: cur.printer_id, eenheid, onderdelen_per_set: ops, stuks_per_plaat: perPlaat } });
+  setInput({ naam, input: { ...cur, ...j.input, printer_id: cur.printer_id, toebehoren: cur.toebehoren, eenheid, onderdelen_per_set: ops, stuks_per_plaat: perPlaat } });
   state.productId = null;
   return j;
 }

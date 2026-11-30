@@ -83,6 +83,18 @@
       </div>
 
       <div class="card">
+        <h2>Toebehoren <span class="hint">per <span class="u">stuk</span></span></h2>
+        <p class="hint">Magneten, sleutelhangerringen, lagers, draadinserts, bouten… die in of aan je product gaan.
+          Kies er zoveel als je wilt; beheer de lijst bij <b>Instellingen → Toebehoren</b>.</p>
+        <table class="edit" id="tb-table">
+          <thead><tr><th>Toebehoren</th><th style="width:80px">Aantal</th><th style="width:90px" class="r">Kosten</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button id="tb-add" class="ghost" type="button">+ Toebehoren</button>
+        <p class="hint" id="tb-leeg"></p>
+      </div>
+
+      <div class="card">
         <label class="check"><input type="checkbox" id="zelf_ontworpen"> <b>Zelf ontworpen</b> (optioneel)</label>
         <div id="ontwerp-fields" class="hidden">
           <div class="grid2">
@@ -110,6 +122,7 @@
           <tr class="sub"><td>Totaal per plaat</td><td id="r-plaat"></td></tr>
           <tr><td>Print per <span class="u">stuk</span></td><td id="r-perstuk"></td></tr>
           <tr><td>Testprints per <span class="u">stuk</span></td><td id="r-test"></td></tr>
+          <tr><td>Toebehoren per <span class="u">stuk</span> <span class="hint" id="r-toebehoren-n"></span></td><td id="r-toebehoren"></td></tr>
           <tr class="big"><td>Kostprijs per <span class="u">stuk</span></td><td id="r-kostprijs"></td></tr>
         </table>
         <p id="r-warn" class="warn"></p>
@@ -308,6 +321,19 @@
       </div>
     </div>
     <div class="col">
+      <div class="card">
+        <h2>Toebehoren</h2>
+        <p class="hint">Alles wat je naast filament in een product verwerkt. Vul de prijs in zoals je het koopt
+          (bijv. <i>€ 5,99 per 1000</i>); de prijs per stuk wordt vanzelf uitgerekend. Een nieuwe categorie maak je
+          via <b>+ Nieuwe categorie…</b> in de keuzelijst.</p>
+        <table class="edit" id="tbs-table">
+          <thead><tr><th style="width:19%">Categorie</th><th>Naam</th><th style="width:17%">Afmeting</th>
+            <th style="width:90px">Prijs (€)</th><th style="width:86px">per</th><th style="width:90px" class="r">Per stuk</th><th style="width:36px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button id="tbs-add" class="ghost" type="button">+ Toebehoren</button>
+      </div>
+
       <div class="card">
         <h2>Filamentprijzen</h2>
         <p class="hint">Merk zoals in je filamentprofiel (bijv. <i>Bambu Lab</i>), soort zoals in Bambu Studio zonder merk

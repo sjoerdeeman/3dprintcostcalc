@@ -40,6 +40,9 @@ class CalcInput:
     eenheid: str = "stuk"               # "stuk" of "set"
     onderdelen_per_set: int = 1         # alleen bij eenheid "set"
     filaments: list = field(default_factory=list)   # list[FilamentUse]
+    # Toebehoren per stuk/set: [{id, aantal, naam, prijs_stuk}] (naam/prijs_stuk = terugval
+    # als het toebehoren later uit Instellingen is verwijderd)
+    toebehoren: list = field(default_factory=list)
 
     # Optioneel: zelf ontworpen. De ontwerptijd is GEEN kostenpost; achteraf
     # wordt de winst gedeeld door de ontwerpuren = verdiend uurtarief.
@@ -88,6 +91,11 @@ class Settings:
         "PLA Basic": 23.0, "PLA Matte": 23.0, "PLA Glow": 28.0,
         "PLA Silk+": 26.0, "PLA Translucent": 25.5, "PETG Translucent": 23.0,
     })
+    # Toebehoren (magneten, ringen, bouten...): [{id, categorie, naam, afmeting, prijs, per}]
+    # 'prijs' geldt voor 'per' stuks (1, 10, 100 of 1000)
+    toebehoren: list = field(default_factory=list)
+    toebehoren_categorieen: list = field(default_factory=lambda: [
+        "Magneten", "Sleutelhangerringen", "Lagers", "Draadinserts", "Bouten & moeren", "Overig"])
     # Filamentprijzen per merk en soort: [{merk, type, prijs (€/kg)}]; leeg = filament_prijzen
     filament_prijslijst: list = field(default_factory=list)
     standaard_filament_prijs: float = 23.0
@@ -144,6 +152,15 @@ class Settings:
                     return float(r.get("prijs") or 0) / 1000.0, True
         return self.standaard_filament_prijs / 1000.0, False
 
+    @staticmethod
+    def stukprijs(t):
+        """Prijs van één stuk toebehoren: prijs / per (bijv. € 5,99 per 1000 = € 0,00599)."""
+        per = float(t.get("per") or 1)
+        return float(t.get("prijs") or 0) / (per if per > 0 else 1)
+
+    def toebehoor(self, tid):
+        return next((t for t in (self.toebehoren or []) if t.get("id") == tid), None)
+
     def foutmarge_voor(self, gram):
         for limit, pct in sorted(self.foutmarge_staffel, key=lambda x: x[0]):
             if gram <= limit:
@@ -169,6 +186,8 @@ class CalcResult:
     per_stuk_print: float = 0.0
     testprint_kosten: float = 0.0  # totaal
     testprint_per_stuk: float = 0.0
+    toebehoren_per_stuk: float = 0.0
+    toebehoren_regels: list = field(default_factory=list)   # [{naam, aantal, prijs_stuk, kosten}]
     kostprijs_per_stuk: float = 0.0
     totaal_gram: float = 0.0
     onbekende_filamenten: list = field(default_factory=list)
@@ -214,7 +233,18 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
         r.testprint_kosten = t_stroom + t_afschr + inp.testprint_gram * ppg
         r.testprint_per_stuk = r.testprint_kosten / max(1, int(inp.verwacht_aantal or 1))
 
-    r.kostprijs_per_stuk = r.per_stuk_print + r.testprint_per_stuk
+    # Toebehoren per stuk (of set): actuele prijs uit Instellingen, anders de bewaarde prijs
+    for regel in inp.toebehoren or []:
+        aantal = float(regel.get("aantal") or 0)
+        t = s.toebehoor(regel.get("id"))
+        if aantal <= 0 or (t is None and not regel.get("prijs_stuk")):
+            continue
+        stuk = s.stukprijs(t) if t else float(regel.get("prijs_stuk") or 0)
+        naam = " · ".join(x for x in ((t or regel).get("naam"), (t or {}).get("afmeting")) if x)
+        r.toebehoren_regels.append({"naam": naam, "aantal": aantal, "prijs_stuk": stuk, "kosten": stuk * aantal})
+        r.toebehoren_per_stuk += stuk * aantal
+
+    r.kostprijs_per_stuk = r.per_stuk_print + r.testprint_per_stuk + r.toebehoren_per_stuk
     return r
 
 
