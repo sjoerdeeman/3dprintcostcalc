@@ -130,17 +130,18 @@ $("#logo-del").onclick = async () => { await api("DELETE", "/api/logo"); await l
 const calcFields = ["print_min", "stuks_per_plaat", "onderdelen_per_set", "foutmarge_pct", "ontwerp_min", "verwacht_aantal",
                     "testprint_min", "testprint_gram"];
 
-function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = false) {
+function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = false, merk = "") {
   const tr = document.createElement("tr");
   const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
   const hex = /^#[0-9a-fA-F]{6}$/.test(kleur) ? kleur.toUpperCase() : "";
   const naam = kleurNaam || (hex && (state.settings.kleur_namen || {})[hex]) || "";
   tr.innerHTML = `<td>${hex ? `<span class="swatch" title="${hex}" style="background:${hex}"></span>` : ""}</td>
                   <td>${afval ? '<span class="tag afval">Afval</span>' : ""}<input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"${afval ? ' style="width:calc(100% - 52px);display:inline-block"' : ""}></td>
-                  <td><input class="f-type" list="fil-names" value="${esc(first)}"></td>
+                  <td><input class="f-type" list="fil-names" value="${esc(first)}">${merk ? `<div class="f-merk">${esc(merk)}</div>` : ""}</td>
                   <td><input class="f-gram" type="number" step="0.01" min="0" value="${gram}"></td>
                   <td><button class="x" title="Verwijderen">✕</button></td>`;
   tr.dataset.kleur = hex;
+  tr.dataset.merk = merk;
   if (afval) { tr.dataset.afval = "1"; tr.classList.add("afval"); }
   $(".x", tr).onclick = () => { tr.remove(); recalc(); };
   $(".f-naam", tr).addEventListener("change", (e) => saveKleurNaam(tr.dataset.kleur, e.target.value.trim()));
@@ -166,7 +167,7 @@ $("#print_min").addEventListener("change", e => { e.target.value = minNaarDuur(d
 function currentInput() {
   const inp = { filaments: $$("#fil-table tbody tr").map(tr => ({
     type: $(".f-type", tr).value.trim(), gram: num($(".f-gram", tr).value),
-    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), afval: false,
+    kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), merk: tr.dataset.merk || "", afval: false,
   })).concat(state.afval || []) };     // afval wordt niet getoond maar telt wel mee
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.print_min = duurNaarMin($("#print_min").value);
@@ -198,7 +199,7 @@ function setInput(p) {
   $("#fil-table tbody").innerHTML = "";
   state.afval = (inp.filaments || []).filter(f => f.afval);
   const zichtbaar = (inp.filaments || []).filter(f => !f.afval);
-  zichtbaar.forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam));
+  zichtbaar.forEach(f => addFilRow(f.type, f.gram, f.kleur, f.kleur_naam, false, f.merk || ""));
   if (!zichtbaar.length) addFilRow();
   if (p.aantal !== undefined) $("#aantal").value = p.aantal;
   if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;

@@ -1,0 +1,419 @@
+{
+ "_bron": "Bambu Studio resources/profiles/BBL/filament/filaments_color_codes.json (Engelse namen)",
+ "ABS": {
+  "#000000": "Black",
+  "#00AE42": "Bambu Green",
+  "#0A2CA5": "Blue",
+  "#0C2340": "Navy Blue",
+  "#489FDF": "Azure",
+  "#7248BD": "Lavender",
+  "#789D4A": "Olive",
+  "#7AE1BF": "Mint",
+  "#87909A": "Silver",
+  "#AF1685": "Purple",
+  "#D32941": "Red",
+  "#DFD1A7": "Beige",
+  "#FCE900": "Yellow",
+  "#FF6A13": "Orange",
+  "#FFC72C": "Tangerine Yellow",
+  "#FFFFFF": "White"
+ },
+ "ABS-GF": {
+  "#000000": "Black",
+  "#0C3B95": "Blue",
+  "#61BF36": "Green",
+  "#C6C6C6": "Gray",
+  "#E83100": "Red",
+  "#F48438": "Orange",
+  "#FFE133": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "ASA": {
+  "#000000": "Black",
+  "#00A6A0": "Green",
+  "#2140B4": "Blue",
+  "#8A949E": "Gray",
+  "#E02928": "Red",
+  "#FFFAF2": "White"
+ },
+ "ASA Aero": {
+  "#F5F1DD": "White"
+ },
+ "ASA-CF": {
+  "#000000": "Black"
+ },
+ "PA6-CF": {
+  "#000000": "Black"
+ },
+ "PA6-GF": {
+  "#000000": "Black",
+  "#353533": "Gray",
+  "#5B492F": "Brown",
+  "#75AED8": "Blue",
+  "#C5ED48": "Lime",
+  "#EAEAE4": "White",
+  "#FF4800": "Orange",
+  "#FFCE00": "Yellow"
+ },
+ "PAHT-CF": {
+  "#000000": "Black"
+ },
+ "PC": {
+  "#000000": "Transparent",
+  "#686865": "Clear Black",
+  "#FFFFFF": "White"
+ },
+ "PC FR": {
+  "#000000": "Black",
+  "#A8A8AA": "Gray",
+  "#FFFFFF": "White"
+ },
+ "PET-CF": {
+  "#000000": "Black"
+ },
+ "PETG Basic": {
+  "#000000": "Black",
+  "#001489": "Reflex Blue",
+  "#0086D6": "Navy Blue",
+  "#009639": "Green",
+  "#034638": "Pine Green",
+  "#4F2C1D": "Dark Brown",
+  "#688197": "Misty Blue",
+  "#7F7E83": "Gray",
+  "#8A75D1": "Purple",
+  "#97D700": "Bright Green",
+  "#D6001C": "Red",
+  "#DBC8B6": "Dark Beige",
+  "#F277C6": "Hot Pink",
+  "#FCE300": "Yellow",
+  "#FF671F": "Orange",
+  "#FFB81C": "Sunflower Yellow",
+  "#FFFFFF": "White"
+ },
+ "PETG HF": {
+  "#000000": "Black",
+  "#002E96": "Blue",
+  "#00AE42": "Green",
+  "#1F79E5": "Lake Blue",
+  "#39541A": "Forest Green",
+  "#515151": "Dark Gray",
+  "#6EE53C": "Lime Green",
+  "#875718": "Peanut Brown",
+  "#ADB1B2": "Gray",
+  "#BC0900": "Red",
+  "#F75403": "Orange",
+  "#F9DFB9": "Cream",
+  "#FFD00B": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "PETG Matte": {
+  "#000000": "Black",
+  "#003087": "Dark Blue",
+  "#00A9E0": "Cyan",
+  "#00C7B1": "Turquoise",
+  "#7F7E83": "Gray",
+  "#A7A4E0": "Violet",
+  "#B9D9EB": "Baby Blue",
+  "#BCE194": "Avocado Green",
+  "#BF9474": "Caramel",
+  "#C0DF16": "Lime",
+  "#D6001C": "Red",
+  "#EF4A81": "Hot Pink",
+  "#F0BDA5": "Rose Beige",
+  "#FABBCB": "Pink",
+  "#FF671F": "Orange",
+  "#FFD100": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "PETG Translucent": {
+  "#000000": "Clear",
+  "#61B0FF": "Translucent Light Blue",
+  "#748C45": "Translucent Olive",
+  "#77EDD7": "Translucent Teal",
+  "#8E8E8E": "Translucent Gray",
+  "#C9A381": "Translucent Brown",
+  "#D6ABFF": "Translucent Purple",
+  "#F9C1BD": "Translucent Pink",
+  "#FF911A": "Translucent Orange"
+ },
+ "PETG-CF": {
+  "#000000": "Black",
+  "#16B08E": "Malachite Green",
+  "#324585": "Indigo Blue",
+  "#565656": "Titan Gray",
+  "#583061": "Violet Purple",
+  "#9F332A": "Brick Red"
+ },
+ "PLA Aero": {
+  "#000000": "Black",
+  "#CDCECA": "Gray",
+  "#FFFFFF": "White"
+ },
+ "PLA Basic": {
+  "#000000": "Black",
+  "#0056B8": "Cobalt Blue",
+  "#0086D6": "Cyan",
+  "#00AE42": "Bambu Green",
+  "#00B1B7": "Turquoise",
+  "#0A2989": "Blue",
+  "#3F8E43": "Mistletoe Green",
+  "#482960": "Indigo Purple",
+  "#545454": "Dark Gray",
+  "#5B6579": "Blue Gray",
+  "#5E43B7": "Purple",
+  "#6F5034": "Cocoa Brown",
+  "#847D48": "Bronze",
+  "#8E9089": "Gray",
+  "#9D2235": "Maroon Red",
+  "#9D432C": "Brown",
+  "#A6A9AA": "Silver",
+  "#BECF00": "Bright Green",
+  "#C12E1F": "Red",
+  "#D1D3D5": "Light Gray",
+  "#E4BD68": "Gold",
+  "#EC008C": "Magenta",
+  "#F4EE2A": "Yellow",
+  "#F5547C": "Hot Pink",
+  "#F55A74": "Pink",
+  "#F7E6DE": "Beige",
+  "#FEC600": "Sunflower Yellow",
+  "#FF6A13": "Orange",
+  "#FF9016": "Pumpkin Orange",
+  "#FFFFFF": "Jade White"
+ },
+ "PLA Dynamic": {
+  "#FFFFFF": "UV Color Changing - White to Coral"
+ },
+ "PLA Galaxy": {
+  "#3B665E": "Green",
+  "#424379": "Nebulae",
+  "#594177": "Purple",
+  "#684A43": "Brown"
+ },
+ "PLA Glow": {
+  "#7AC0E9": "Glow Blue",
+  "#A1FFAC": "Glow Green",
+  "#F17B8F": "Glow Pink",
+  "#F8FF80": "Glow Yellow",
+  "#FF9D5B": "Glow Orange"
+ },
+ "PLA Lite": {
+  "#000000": "Black",
+  "#004EA8": "Blue",
+  "#00BB31": "Green",
+  "#4DAFDA": "Cyan",
+  "#745335": "Cocoa Brown",
+  "#8C8B8C": "Dark Gray",
+  "#999D9D": "Gray",
+  "#C6001A": "Red",
+  "#ECC3B2": "Matte Beige",
+  "#EFE255": "Yellow",
+  "#FF671F": "Orange",
+  "#FFB549": "Sunflower Yellow",
+  "#FFFFFF": "White"
+ },
+ "PLA Marble": {
+  "#AD4E38": "Red Granite",
+  "#F7F3F0": "White Marble"
+ },
+ "PLA Matte": {
+  "#000000": "Charcoal",
+  "#0078BF": "Marine Blue",
+  "#042F56": "Dark Blue",
+  "#4D3324": "Dark Chocolate",
+  "#56B7E6": "Sky Blue",
+  "#61C680": "Grass Green",
+  "#68724D": "Dark Green",
+  "#757575": "Nardo Gray",
+  "#7D6556": "Dark Brown",
+  "#950051": "Plum",
+  "#9B9EA0": "Ash Gray",
+  "#A3D8E1": "Ice Blue",
+  "#AE835B": "Caramel",
+  "#AE96D4": "Lilac Purple",
+  "#B15533": "Terracotta",
+  "#BB3D43": "Dark Red",
+  "#C2E189": "Apple Green",
+  "#CBC6B8": "Bone White",
+  "#D3B7A7": "Latte Brown",
+  "#DE4343": "Scarlet Red",
+  "#E8AFCF": "Sakura Pink",
+  "#E8DBB7": "Desert Tan",
+  "#F7D959": "Lemon Yellow",
+  "#F99963": "Mandarin Orange",
+  "#FFFFFF": "Ivory White"
+ },
+ "PLA Metal": {
+  "#1D7C6A": "Oxide Green Metallic",
+  "#39699E": "Cobalt Blue Metallic",
+  "#43403D": "Iron Gray Metallic",
+  "#AA6443": "Copper Brown Metallic",
+  "#B39B84": "Iridium Gold Metallic"
+ },
+ "PLA Palette": {
+  "#000000": "Key",
+  "#0090DA": "Cyan",
+  "#E24585": "Magenta",
+  "#FCE300": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "PLA Pure": {
+  "#000000": "Absolute Black",
+  "#A4DBE8": "Baby Blue",
+  "#F7CED7": "Milky Pink",
+  "#FFB673": "Apricot",
+  "#FFFFFF": "Pure White"
+ },
+ "PLA Silk": {
+  "#147BD1": "Blue",
+  "#4CE4A0": "Green",
+  "#5E4B3C": "Copper",
+  "#854CE4": "Purple",
+  "#E5B03D": "Gold",
+  "#EAECEB": "Silver",
+  "#EEB1C1": "Pink",
+  "#FFFFFF": "White"
+ },
+ "PLA Silk+": {
+  "#008BDA": "Blue",
+  "#018814": "Candy Green",
+  "#5F6367": "Titan Gray",
+  "#8671CB": "Purple",
+  "#96DCB9": "Mint",
+  "#A8C6EE": "Baby Blue",
+  "#BA9594": "Rose Gold",
+  "#C8C8C8": "Silver",
+  "#D02727": "Candy Red",
+  "#F3CFB2": "Champagne",
+  "#F4A925": "Gold",
+  "#F7ADA6": "Pink",
+  "#FFFFFF": "White"
+ },
+ "PLA Sparkle": {
+  "#2D2B28": "Onyx Black Sparkle",
+  "#3F5443": "Alpine Green Sparkle",
+  "#483D8B": "Royal Purple Sparkle",
+  "#792B36": "Crimson Red Sparkle",
+  "#8E9089": "Slate Gray Sparkle",
+  "#CEA629": "Classic Gold Sparkle"
+ },
+ "PLA Tough": {
+  "#00482B": "Pine Green",
+  "#0085AD": "Light Blue",
+  "#25282A": "Black",
+  "#515A6C": "Gray",
+  "#6667AB": "Lavender Blue",
+  "#898D8D": "Silver",
+  "#DD3C22": "Vermilion Red",
+  "#F9F7F4": "White",
+  "#FEDB00": "Yellow",
+  "#FF7F41": "Orange"
+ },
+ "PLA Tough+": {
+  "#000000": "Black",
+  "#009BD8": "Cyan",
+  "#959698": "Silver",
+  "#AFB1AE": "Gray",
+  "#DC3A27": "Orange",
+  "#F4D53F": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "PLA Translucent": {
+  "#0047BB": "Blue",
+  "#009FA1": "Teal",
+  "#8344B0": "Purple",
+  "#96D8AF": "Light Jade",
+  "#B50011": "Red",
+  "#B8ACD6": "Lavender",
+  "#B8CDE9": "Ice Blue",
+  "#F5B6CD": "Cherry Pink",
+  "#F5DBAB": "Mellow Yellow",
+  "#F74E02": "Orange"
+ },
+ "PLA Wood": {
+  "#4C241C": "Rosewood",
+  "#4F3F24": "Black Walnut",
+  "#918669": "Classic Birch",
+  "#995F11": "Clay Brown",
+  "#C98935": "Ochre Yellow",
+  "#D6CCA3": "White Oak"
+ },
+ "PLA-CF": {
+  "#000000": "Black",
+  "#2842AD": "Royal Blue",
+  "#4D5054": "Lava Gray",
+  "#5C9748": "Matcha Green",
+  "#69398E": "Iris Purple",
+  "#6E88BC": "Jeans Blue",
+  "#951E23": "Burgundy Red"
+ },
+ "PPA-CF": {
+  "#000000": "Black"
+ },
+ "PPS-CF": {
+  "#000000": "Black"
+ },
+ "PVA": {
+  "#F0F1A8": "Clear"
+ },
+ "Support for ABS": {
+  "#FFFFFF": "White"
+ },
+ "Support for PA/PET": {
+  "#C0DF16": "Green"
+ },
+ "Support for PLA": {
+  "#FFFFFF": "White"
+ },
+ "Support for PLA/PETG": {
+  "#000000": "Nature"
+ },
+ "TPU 75A (2.85mm)": {
+  "#000000": "Black",
+  "#00A3E1": "Cyan",
+  "#617354": "Dark Green",
+  "#7CCC6C": "Grass Green",
+  "#AD96DC": "Purple",
+  "#E4002B": "Red",
+  "#F1E6B2": "Dark Ivory",
+  "#FABBCB": "Pink",
+  "#FBDB65": "Lemon Yellow",
+  "#FFA06A": "Mandarin Orange"
+ },
+ "TPU 85A": {
+  "#000000": "Black",
+  "#C3E2D6": "Light Cyan",
+  "#CDEA80": "Lime Green",
+  "#F3CFB2": "Rose Beige/Flesh",
+  "#F68B1B": "Neon Orange"
+ },
+ "TPU 90A": {
+  "#000000": "Black",
+  "#5C4738": "Cocoa Brown",
+  "#7EB4E1": "Crystal Blue",
+  "#9EA2A2": "Quicksilver",
+  "#D6ABFF": "Grape Jelly",
+  "#FFFFFF": "White"
+ },
+ "TPU 95A": {
+  "#000000": "Black",
+  "#FFFFFF": "White"
+ },
+ "TPU 95A HF": {
+  "#0072CE": "Blue",
+  "#101820": "Black",
+  "#898D8D": "Gray",
+  "#C8102E": "Red",
+  "#F3E600": "Yellow",
+  "#FFFFFF": "White"
+ },
+ "TPU for AMS": {
+  "#000000": "Black",
+  "#5898DD": "Blue",
+  "#90FF1A": "Neon Green",
+  "#939393": "Gray",
+  "#ED0000": "Red",
+  "#F9EF41": "Yellow",
+  "#FFFFFF": "White"
+ }
+}

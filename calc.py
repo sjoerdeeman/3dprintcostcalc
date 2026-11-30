@@ -4,7 +4,20 @@ calc.py - Rekenlogica voor printkosten (geen GUI, los te testen).
 Alle bedragen zijn exclusief btw.
 """
 
+import json
 from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+# Officiële kleurnamen van Bambu Lab per filamentsoort en kleurcode (uit Bambu Studio)
+try:
+    BAMBU_KLEUREN = json.loads((Path(__file__).resolve().parent / "bambu_kleuren.json").read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    BAMBU_KLEUREN = {}
+
+
+def bambu_kleurnaam(fil_type, hexcode):
+    """('PLA Matte', '#757575') -> 'Nardo Gray', of '' als onbekend."""
+    return (BAMBU_KLEUREN.get(fil_type) or {}).get((hexcode or "").upper()[:7], "")
 
 
 # ------------------------------------------------------------------ invoer
@@ -14,7 +27,8 @@ class FilamentUse:
     type: str = "PLA Basic"
     gram: float = 0.0
     kleur: str = ""          # kleurcode uit Bambu Studio, bijv. #757575
-    kleur_naam: str = ""     # bijv. "Ash Grey"
+    kleur_naam: str = ""     # bijv. "Nardo Gray"
+    merk: str = ""           # bijv. "Bambu Lab" (filament_vendor uit de slicer)
     afval: bool = False      # purge / prime tower / prime line
 
 
@@ -208,15 +222,22 @@ def input_uit_slice(slice_data, s: Settings, object_ids=None) -> CalcInput:
     else:
         product = slice_data.get("filamenten", [])     # oude slices: geen uitsplitsing
 
+    # Merk per slot (filament_vendor); de objectregels hebben dat niet zelf
+    merken = {f.get("slot"): (f.get("merk") or "").strip() for f in slice_data.get("filamenten", [])}
+
     fils = []
     for rows, is_afval in ((product, False), (afval, True)):
         for f in rows:
             if not f.get("gram") or float(f["gram"]) < 0.005:
                 continue
             hexcode = (f.get("kleur") or "").upper()
-            fils.append(FilamentUse(type=filament_naam_uit_profiel(f.get("profiel"), f.get("type")),
-                                    gram=round(float(f["gram"]), 2), kleur=hexcode,
-                                    kleur_naam=s.kleur_namen.get(hexcode, ""), afval=is_afval))
+            soort = filament_naam_uit_profiel(f.get("profiel"), f.get("type"))
+            merk = f.get("merk") or merken.get(f.get("slot"), "")
+            # Kleurnaam: eigen naam (Instellingen) gaat voor, anders de officiële Bambu-naam
+            is_bambu = "bambu" in merk.lower() or (f.get("profiel") or "").startswith("Bambu ")
+            naam = s.kleur_namen.get(hexcode, "") or (bambu_kleurnaam(soort, hexcode) if is_bambu else "")
+            fils.append(FilamentUse(type=soort, gram=round(float(f["gram"]), 2), kleur=hexcode,
+                                    kleur_naam=naam, merk=merk, afval=is_afval))
     total_g = sum(f.gram for f in fils)
     return CalcInput(print_min=round(secs / 60.0, 4), filaments=fils,
                      foutmarge_pct=s.foutmarge_voor(total_g))
