@@ -42,6 +42,35 @@ def index():
     return render_template("index.html", version=VERSION)
 
 
+# ---------------------------------------------------------------- script voor Bambu Studio
+SCRIPT = Path(__file__).resolve().parent / "tools" / "bambu_export.py"
+
+
+def script_hash():
+    import hashlib
+    return hashlib.sha256(SCRIPT.read_bytes()).hexdigest() if SCRIPT.is_file() else None
+
+
+@app.get("/download")
+def download_pagina():
+    return render_template("download.html", version=VERSION, sha=(script_hash() or "")[:12],
+                           server_url=request.url_root.rstrip("/"))
+
+
+@app.get("/download/bambu_export.py")
+def download_script():
+    if not SCRIPT.is_file():
+        abort(404)
+    return send_file(SCRIPT, as_attachment=True, download_name="bambu_export.py",
+                     mimetype="text/x-python", max_age=0)
+
+
+@app.get("/api/script")
+def script_info():
+    """Voor de zelf-update van bambu_export.py: welke versie staat er op de server?"""
+    return jsonify(sha256=script_hash(), versie=VERSION)
+
+
 @app.get("/favicon.ico")
 def favicon():
     return "", 204

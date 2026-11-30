@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printkosten – koppelen met Bambu Studio</title>
+<link rel="stylesheet" href="/static/welcome.css?v={{ version }}">
+</head>
+<body class="dl">
+
+<nav class="top">
+  <div class="wrap">
+    <a href="/" class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="#1f7a4d"/><path d="M10 22V10h6.5a4 4 0 0 1 0 8H10" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22.5" cy="22" r="2" fill="#7fe0ad"/></svg>
+      Printkosten
+    </a>
+    <div class="nav-links">
+      <a href="/">Home</a>
+      <a href="/download">Download</a>
+      <a href="/app" class="btn small">Open de app</a>
+    </div>
+  </div>
+</nav>
+
+<header class="dl-hero">
+  <div class="wrap narrow">
+    <span class="pill">Eenmalig instellen, ongeveer 5 minuten</span>
+    <h1>Koppel Bambu Studio aan Printkosten</h1>
+    <p class="lead">Een klein script leest na elke slice het filament, de kleuren, de objecten en de
+      printtijd uit en stuurt ze naar deze site. Je hoeft niets over te typen.</p>
+    <div class="cta-row">
+      <a href="/download/bambu_export.py" class="btn big" download>⬇ Download bambu_export.py</a>
+    </div>
+    <p class="versie">Versie {{ sha or "onbekend" }} · werkt zichzelf automatisch bij</p>
+  </div>
+</header>
+
+<section class="dl-steps">
+  <div class="wrap narrow">
+
+    <div class="dl-step">
+      <span class="nr">1</span>
+      <div>
+        <h2>Python installeren</h2>
+        <p>Het script draait op Python. Heb je dat nog niet, download het dan van
+          <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a>
+          en vink tijdens de installatie <b>"Add python.exe to PATH"</b> aan.</p>
+        <p>Waar Python staat, zie je met deze opdracht in de Opdrachtprompt:</p>
+        <pre><code>py -0p</code></pre>
+        <p class="muted">Je krijgt dan bijvoorbeeld <code>C:\Users\jij\AppData\Local\Programs\Python\Python312\python.exe</code>.
+          Gebruik dat pad, en niet een pad met <code>WindowsApps</code> erin.</p>
+      </div>
+    </div>
+
+    <div class="dl-step">
+      <span class="nr">2</span>
+      <div>
+        <h2>Script en serveradres downloaden</h2>
+        <p>Maak een vaste map, bijvoorbeeld <code>Documenten\Printkosten</code>, en zet daar deze twee bestanden in:</p>
+        <div class="dl-files">
+          <a href="/download/bambu_export.py" class="file" download>
+            <span class="ico">🐍</span><span><b>bambu_export.py</b><small>het script</small></span>
+          </a>
+          <a href="#" class="file" id="url-file">
+            <span class="ico">🔗</span><span><b>server_url.txt</b><small>adres van deze site</small></span>
+          </a>
+        </div>
+        <label class="url-label">Adres waarop je pc deze site bereikt
+          <input id="server-url" value="{{ server_url }}">
+        </label>
+        <p class="muted">Draait de site bij jou thuis (bijvoorbeeld op een NAS), dan werkt het lokale adres vaak het best,
+          bijvoorbeeld <code>http://192.168.1.50:8095</code>. Pas het adres zo nodig aan voordat je
+          <code>server_url.txt</code> downloadt.</p>
+      </div>
+    </div>
+
+    <div class="dl-step">
+      <span class="nr">3</span>
+      <div>
+        <h2>Instellen in Bambu Studio</h2>
+        <ol>
+          <li>Ga naar <b>Prepare</b>, en zet bij <b>Process</b> rechtsboven <b>Advanced</b> aan.</li>
+          <li>Kies <b>Global</b>, open het tabblad <b>Others</b> en scroll naar <b>Post-processing Scripts</b>.</li>
+          <li>Vul deze regel in, met jouw paden:</li>
+        </ol>
+        <pre><code id="pp-line">"C:\pad\naar\python.exe" "C:\Users\jij\Documents\Printkosten\bambu_export.py";</code></pre>
+        <button class="btn small" id="copy-line" type="button">Kopieer regel</button>
+        <p class="muted">Sla daarna je Process-preset op (het opslaan-icoon), anders ben je de instelling kwijt
+          zodra je een ander profiel kiest.</p>
+      </div>
+    </div>
+
+    <div class="dl-step">
+      <span class="nr">4</span>
+      <div>
+        <h2>Slicen en opslaan</h2>
+        <p>Slice zoals altijd en druk daarna op <b>Ctrl+S</b>. Je slice staat binnen een paar seconden in de
+          <a href="/app">app</a>, met de namen van je objecten en precies dezelfde grammen als in Bambu Studio.</p>
+      </div>
+    </div>
+
+    <div class="dl-note">
+      <h3>🔄 Altijd de nieuwste versie</h3>
+      <p>Na elke slice controleert het script of hier een nieuwere versie staat. Is dat zo, dan wordt het
+        script op je pc vanzelf bijgewerkt. Het nieuwe script doet mee vanaf de volgende slice. De vorige
+        versie blijft bewaard als <code>bambu_export.py.bak</code>, en wat er gebeurd is, staat in
+        <code>PrintLog\update.log</code>.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Printkosten · kostprijs en verkoopprijs voor 3D-prints</span>
+    <span class="muted">v{{ version }}</span>
+  </div>
+</footer>
+
+<script>
+  // server_url.txt maken van het adres in het invoerveld
+  document.getElementById("url-file").addEventListener("click", e => {
+    e.preventDefault();
+    const url = document.getElementById("server-url").value.trim().replace(/\/+$/, "");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([url], { type: "text/plain" }));
+    a.download = "server_url.txt";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.getElementById("copy-line").addEventListener("click", async e => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("pp-line").textContent);
+      e.target.textContent = "Gekopieerd ✓";
+    } catch { e.target.textContent = "Kopiëren lukt niet, selecteer de regel zelf"; }
+  });
+</script>
+</body>
+</html>

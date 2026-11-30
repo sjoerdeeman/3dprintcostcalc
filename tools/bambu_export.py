@@ -838,6 +838,50 @@ def name_watcher(out_dir):
         pass
 
 
+# ---------------------------------------------------------------- zelf bijwerken
+#
+# Na elke slice: vraag de server welke versie van dit script daar staat (sha256). Is die
+# anders, download hem, controleer hem en vervang dit bestand. De nieuwe versie draait
+# vanaf de volgende slice. De vorige versie blijft bewaard als bambu_export.py.bak.
+
+def self_update(out_dir):
+    if not SERVER_URL:
+        return
+    import hashlib
+    eigen = Path(__file__).resolve()
+    try:
+        with urllib.request.urlopen(SERVER_URL.rstrip("/") + "/api/script", timeout=3) as r:
+            info = json.loads(r.read().decode("utf-8"))
+        nieuw_sha = info.get("sha256")
+        if not nieuw_sha or nieuw_sha == hashlib.sha256(eigen.read_bytes()).hexdigest():
+            return                                             # al up-to-date
+        with urllib.request.urlopen(SERVER_URL.rstrip("/") + "/download/bambu_export.py", timeout=10) as r:
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != nieuw_sha:
+            raise ValueError("download onvolledig (sha256 klopt niet)")
+        tekst = data.decode("utf-8")
+        compile(tekst, str(eigen), "exec")                     # moet geldige Python zijn
+        if "def main(" not in tekst or "def self_update(" not in tekst:
+            raise ValueError("download is geen bambu_export.py")
+        tmp = eigen.with_suffix(".py.nieuw")
+        tmp.write_bytes(data)
+        bak = eigen.with_suffix(".py.bak")
+        try:
+            bak.write_bytes(eigen.read_bytes())
+        except OSError:
+            pass
+        os.replace(tmp, eigen)
+        with open(out_dir / "update.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat(timespec='seconds')}  bijgewerkt naar "
+                    f"{nieuw_sha[:12]} (server-versie {info.get('versie')})\n")
+    except Exception as e:
+        try:
+            with open(out_dir / "update.log", "a", encoding="utf-8") as f:
+                f.write(f"{datetime.now().isoformat(timespec='seconds')}  bijwerken mislukt: {e}\n")
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv):
@@ -876,6 +920,11 @@ def main(argv):
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         send_to_server(record, out_dir, name)
         start_name_watcher(out_dir, out_file, record)
+    except Exception:
+        with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:
+            f.write(f"--- {datetime.now().isoformat()} {gcode_path}\n{traceback.format_exc()}\n")
+    try:
+        self_update(out_dir)                  # na de slice, zodat die nooit wacht op een update
     except Exception:
         with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:
             f.write(f"--- {datetime.now().isoformat()} {gcode_path}\n{traceback.format_exc()}\n")
