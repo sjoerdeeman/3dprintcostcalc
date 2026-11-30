@@ -32,7 +32,8 @@ Slices uit Bambu Studio komen automatisch binnen via `tools/bambu_export.py`.
 1. Maak een dataset, bijv. `POOL/apps/printkosten` (hier komen de database en het logo).
 2. **Apps → Discover Apps → ⋮ → Install via YAML**.
 3. Plak `docker-compose.yml` en vervang `/mnt/POOL/...` door het pad van je dataset.
-4. Open `http://<truenas-ip>:8095`.
+4. Open `http://<truenas-ip>:8095` (of je eigen domein, bijv. `https://3dprints.eeman.duckdns.org`).
+   Op `/` staat de welkomstpagina, de rekentool zelf op `/app`, de downloadpagina op `/download`.
 
 ## 3. Updaten
 
@@ -43,13 +44,17 @@ Het versienummer (datum + commit) staat rechtsboven in de app.
 
 ## 4. Bambu Studio koppelen
 
-1. Zet `tools/bambu_export.py` op je pc (bijv. naast de oude versie).
-2. Vul bovenin `SERVER_URL` in, bijv. `SERVER_URL = "http://192.168.1.50:8095"`.
-3. Regel in Bambu Studio (Process → Others → Post-processing Scripts) blijft:
+Zie de pagina **/download** van de app: daar staan het script, `server_url.txt` en de uitleg.
+
+1. Zet `bambu_export.py` en `server_url.txt` (met het adres van de app, bijv.
+   `https://3dprints.eeman.duckdns.org` of `http://192.168.1.50:8095`) samen in één map.
+2. Regel in Bambu Studio (Process → Others → Post-processing Scripts):
    `"C:\Users\S_eem\AppData\Local\Programs\Python\Python312\python.exe" "C:\...\bambu_export.py";`
-4. Na elke slice staat de slice in de app onder **Calculatie → Slice uit Bambu Studio**.
-   Is de server even niet bereikbaar, dan wacht de slice in `PrintLog\_wachtrij` en gaat hij
-   bij de volgende slice alsnog mee.
+3. Slice en druk op **Ctrl+S**: de slice staat in de app onder **Calculatie → Slice uit Bambu Studio**,
+   met de objectnamen. Is de server even niet bereikbaar, dan wacht de slice in `PrintLog\_wachtrij`
+   en gaat hij bij de volgende slice alsnog mee.
+4. Het script werkt zichzelf bij: na elke slice vergelijkt het zich met `/api/script` en haalt het
+   zo nodig de nieuwe versie op (`PrintLog\update.log`, vorige versie in `bambu_export.py.bak`).
 
 ## Lokaal testen (zonder Docker)
 
