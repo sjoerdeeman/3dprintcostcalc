@@ -124,6 +124,8 @@ a.hdr-link-donker { color: var(--accent); font-size: 13px; }
 #profiel-table input { width: 100%; }
 details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
 
+.gast-pil { background: #fdf4e7; color: #7a4a0b; font-size: 12px; padding: 4px 10px; border-radius: 99px; text-decoration: none; white-space: nowrap; }
+
 /* ====================================================================== mobiel */
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 #install-btn { background: var(--accent); border-color: var(--accent); padding: 5px 12px; font-size: 13px; }

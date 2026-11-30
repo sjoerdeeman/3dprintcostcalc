@@ -46,14 +46,20 @@ async function loadMe() {
   const sel = $("#profiel-keuze");
   sel.innerHTML = state.me.profielen.map(p => `<option value="${p.id}">${esc(p.naam)}</option>`).join("");
   sel.value = state.me.profiel;
-  sel.classList.toggle("hidden", state.me.profielen.length < 2);
+  sel.classList.toggle("hidden", state.me.profielen.length < 2 || state.me.gast);
+  $("#gast-pil").classList.toggle("hidden", !state.me.gast);
+  $$(".alleen-gast").forEach(e => e.classList.toggle("hidden", !state.me.gast));
+  $$(".alleen-account").forEach(e => e.classList.toggle("hidden", !!state.me.gast));
   return state.me;
 }
 $("#profiel-keuze").addEventListener("change", async e => {
   await api("POST", `/api/profielen/${e.target.value}/kies`); location.reload();
 });
+$("#gast-stop").onclick = async () => { await api("POST", "/api/auth/uitloggen"); location.href = "/login"; };
 async function loadAccount() {
   const me = await loadMe();
+  $("#sleutel-download").href = `/download/api_key.txt?profiel=${me.profiel}`;
+  if (me.gast) return;
   $("#acc-email").textContent = me.email;
   $("#admin-link").classList.toggle("hidden", !me.admin);
   $("#tfa-uit").classList.toggle("hidden", me.tweefa);

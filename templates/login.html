@@ -25,6 +25,10 @@
       <label>Wachtwoord <input name="wachtwoord" type="password" autocomplete="current-password" required></label>
       <button class="btn big vol" type="submit">Inloggen</button>
       <p class="auth-links"><a href="#" data-naar="vergeten">Wachtwoord vergeten?</a> · <a href="#" data-naar="registreren">Account maken</a></p>
+      {% if gasten %}<div class="auth-of"><span>of</span></div>
+      <button class="btn ghost-donker big vol" type="button" id="gast">Doorgaan zonder account</button>
+      <p class="hint-klein gast-uitleg">Je komt in een gedeeld gastprofiel. Iedereen die zonder account doorgaat,
+        ziet en wijzigt dezelfde gegevens.</p>{% endif %}
     </form>
 
     <!-- registreren -->
@@ -151,6 +155,12 @@
     e.preventDefault(); const r = await post("/api/auth/herstel", { email, ...waarden(e.target) });
     if (r.ok) { stap("login"); $("#f-login [name=email]").value = email; return melding("", "Je wachtwoord is gewijzigd. Log nu in."); }
     melding(r.error || "Herstellen mislukt.", "");
+  };
+  const gastKnop = $("#gast");
+  if (gastKnop) gastKnop.onclick = async () => {
+    const r = await post("/api/auth/gast", {});
+    if (r.ok) return location.href = "/app";
+    melding(r.error || "Dat lukt nu niet.", "");
   };
   stap("{{ modus }}");
 </script>

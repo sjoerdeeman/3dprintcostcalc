@@ -404,6 +404,8 @@ PUBLIEK = {"/", "/download", "/download/bambu_export.py", "/api/script", "/sw.js
            "/login", "/registreren"}
 SCRIPT_API = {("POST", "/api/slices"), ("POST", "/api/slices/namen")}
 login_rem, code_rem = auth.Rem(5, 15), auth.Rem(10, 15)
+# 'Doorgaan zonder account' aan, tenzij GASTEN=0 in de omgeving staat
+GASTEN = os.environ.get("GASTEN", "1") != "0"
 
 
 def ingelogde_user():
@@ -452,11 +454,20 @@ def bewaking():
         g.uid, g.pid = p["user_id"], p["id"]
         return None
     u = ingelogde_user()
+    if not u and session.get("gast") and GASTEN:
+        # doorgaan zonder account: gedeeld gastprofiel, zonder account-, profiel- of beheerfuncties
+        g.uid, g.user, g.gast = None, None, True
+        g.pid = DB.gast_profiel()
+        if pad.startswith(("/admin", "/api/admin", "/api/account", "/api/profielen")):
+            return jsonify(error="Maak een account om dit te gebruiken."), 403
+        if pad.startswith("/api/") and request.method not in ("GET", "HEAD") and request.headers.get("X-PK") != "1":
+            return jsonify(error="Verzoek geweigerd"), 403
+        return None
     if not u:
         if pad.startswith("/api/"):
             return jsonify(error="Niet ingelogd", login=True), 401
         return redirect("/login?terug=" + quote(request.full_path.rstrip("?")))
-    g.uid, g.user = u["id"], u
+    g.uid, g.user, g.gast = u["id"], u, False
     g.pid = kies_profiel(u)
     # CSRF: wijzigingen via de API alleen vanuit de eigen pagina's (eigen header)
     if pad.startswith("/api/") and request.method not in ("GET", "HEAD") and request.headers.get("X-PK") != "1":
@@ -492,12 +503,24 @@ def _stuur_code(email, doel):
 def login_pagina():
     if ingelogde_user():
         return redirect("/app")
-    return render_template("login.html", version=VERSION, modus="login", mail=auth.mail_ingesteld())
+    return render_template("login.html", version=VERSION, modus="login", mail=auth.mail_ingesteld(), gasten=GASTEN)
 
 
 @app.get("/registreren")
 def registreer_pagina():
-    return render_template("login.html", version=VERSION, modus="registreren", mail=auth.mail_ingesteld())
+    return render_template("login.html", version=VERSION, modus="registreren", mail=auth.mail_ingesteld(), gasten=GASTEN)
+
+
+@app.post("/api/auth/gast")
+def api_gast():
+    """'Doorgaan zonder account' (tijdelijk; uit te zetten met GASTEN=0)."""
+    if not GASTEN:
+        return jsonify(error="Doorgaan zonder account staat uit."), 403
+    session.clear()
+    session.permanent = True
+    session["gast"] = True
+    DB.log("doorgaan zonder account", None, DB.gast_profiel(), request.remote_addr)
+    return jsonify(ok=True)
 
 
 @app.post("/api/auth/registreer")
@@ -634,7 +657,11 @@ def api_uitloggen():
 
 def _me():
     u = g.user
-    return {"email": u["email"], "admin": is_admin(u), "tweefa": bool(u["totp_enabled"]),
+    if g.gast:
+        p = DB.profiel(g.pid)
+        return {"gast": True, "email": None, "admin": False, "tweefa": False, "profiel": g.pid,
+                "mail_ingesteld": auth.mail_ingesteld(), "profielen": [{"id": p["id"], "naam": "Gast"}]}
+    return {"gast": False, "email": u["email"], "admin": is_admin(u), "tweefa": bool(u["totp_enabled"]),
             "profiel": g.pid, "mail_ingesteld": auth.mail_ingesteld(),
             "profielen": [{"id": p["id"], "naam": p["naam"]} for p in DB.profielen(u["id"])]}
 
@@ -646,7 +673,7 @@ def api_me():
 
 def _eigen_profiel(pid):
     p = DB.profiel(pid)
-    if not p or p["user_id"] != g.uid:
+    if not p or (g.gast and p["id"] != g.pid) or (not g.gast and p["user_id"] != g.uid):
         abort(404)
     return p
 

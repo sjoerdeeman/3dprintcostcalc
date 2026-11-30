@@ -141,8 +141,22 @@ class Database:
     def profiel_van_sleutel(self, key):
         if not key:
             return None
-        r = self.db.execute("SELECT * FROM profiles WHERE api_key=? AND user_id IS NOT NULL", (key,)).fetchone()
+        r = self.db.execute("SELECT * FROM profiles WHERE api_key=?", (key,)).fetchone()
         return dict(r) if r else None
+
+    GAST = 0          # user_id van het gedeelde gastprofiel
+
+    def gast_profiel(self):
+        """Profiel voor 'doorgaan zonder account': de oude gegevens zolang de beheerder ze nog
+        niet heeft opgeëist (user_id NULL), anders een gedeeld gastprofiel (user_id 0)."""
+        for where in ("user_id IS NULL", "user_id = 0"):
+            r = self.db.execute(f"SELECT id FROM profiles WHERE {where} ORDER BY id LIMIT 1").fetchone()
+            if r:
+                return r["id"]
+        cur = self.db.execute("INSERT INTO profiles(user_id, naam, api_key, created) VALUES(0, 'Gast', ?, ?)",
+                              (secrets.token_urlsafe(24), nu()))
+        self.db.commit()
+        return cur.lastrowid
 
     def maak_profiel(self, uid, naam):
         cur = self.db.execute("INSERT INTO profiles(user_id, naam, api_key, created) VALUES(?,?,?,?)",

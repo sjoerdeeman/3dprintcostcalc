@@ -29,6 +29,7 @@
     <button data-tab="account">Account</button>
   </nav>
   <select id="profiel-keuze" title="Profiel wisselen"></select>
+  <a href="/login" class="gast-pil hidden" id="gast-pil" title="Je gebruikt een gedeeld gastprofiel">Gast · inloggen</a>
   <button id="install-btn" class="hidden" type="button">⬇ Installeer app</button>
   <a href="/download" class="hdr-link">Download script</a>
   <span class="version">v{{ version }}</span>
@@ -384,7 +385,16 @@
 <section id="tab-account" class="tab">
   <div class="cols">
     <div class="col">
-      <div class="card">
+      <div class="card alleen-gast hidden">
+        <h2>Je gebruikt Printkosten zonder account</h2>
+        <p>Je werkt in een <b>gedeeld gastprofiel</b>: iedereen die zonder account doorgaat, ziet en wijzigt dezelfde
+          instellingen, producten en offertes. Met een eigen account zijn je gegevens privé, kun je meerdere profielen
+          maken en je account beveiligen met 2FA.</p>
+        <div class="actions"><a class="btn-link" href="/registreren">Account maken</a>
+          <a class="hdr-link-donker" href="/login">Inloggen</a>
+          <button class="ghost" id="gast-stop" type="button">Stoppen als gast</button></div>
+      </div>
+      <div class="card alleen-account">
         <h2>Profielen</h2>
         <p class="hint">Elk profiel heeft eigen instellingen, printers, slices, producten en offertes. Handig als je
           bijvoorbeeld voor een eigen bedrijf én voor je hobby rekent. Wissel bovenin de balk van profiel.</p>
@@ -404,7 +414,7 @@
       </div>
     </div>
     <div class="col">
-      <div class="card">
+      <div class="card alleen-account">
         <h2>Account</h2>
         <p>Ingelogd als <b id="acc-email"></b></p>
         <div class="actions">
@@ -412,7 +422,7 @@
           <a class="btn-link hidden" id="admin-link" href="/admin">Beheer</a>
         </div>
       </div>
-      <div class="card">
+      <div class="card alleen-account">
         <h2>Tweestapsverificatie (2FA)</h2>
         <div id="tfa-uit">
           <p class="hint">Met 2FA heb je naast je wachtwoord ook een code uit een authenticator-app nodig
@@ -439,7 +449,7 @@
         </div>
         <p class="warn hidden" id="tfa-admin">Je bent beheerder: zet 2FA aan om de beheerpagina te kunnen openen.</p>
       </div>
-      <div class="card">
+      <div class="card alleen-account">
         <h2>Wachtwoord wijzigen</h2>
         <div class="grid2">
           <label>Huidig wachtwoord <input id="pw-huidig" type="password" autocomplete="current-password"></label>
