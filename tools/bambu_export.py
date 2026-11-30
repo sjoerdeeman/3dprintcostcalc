@@ -103,6 +103,8 @@ def parse_gcode(path):
     # 'Purged' = header-totaal - model - tower.
     tower_mm = {}             # tool -> mm in Prime tower
     wissels = []              # (van, naar) per filamentwissel
+    flush_mm = {}             # tool -> mm doorgespoeld tussen '; FLUSH_START' en '; FLUSH_END'
+    in_flush = False
 
     # Per object bijhouden (verschillende manieren waarop slicers objecten markeren)
     obj = None                                   # huidig object-id of -naam
@@ -165,6 +167,12 @@ def parse_gcode(path):
             if line.startswith(";"):
                 if "MACHINE_START_GCODE_END" in line.upper():
                     start_klaar = True
+                if line.startswith("; FLUSH_START"):
+                    in_flush = True
+                    continue
+                if line.startswith("; FLUSH_END"):
+                    in_flush = False
+                    continue
                 mf = re_feature.match(line)
                 if mf:
                     feature = mf.group(1).strip().lower()
@@ -225,6 +233,8 @@ def parse_gcode(path):
                     delta = e if relative_e else e - last_e
                     if not relative_e:
                         last_e = e
+                    if in_flush and delta > 0 and tool is not None and start_klaar:
+                        flush_mm[tool] = flush_mm.get(tool, 0.0) + delta     # = 'Purged' bij Bambu
                     niet_tellen = feature == "custom" and not start_klaar
                     if delta > 0 and tool is not None and not niet_tellen \
                             and re_xy.search(line.split(";")[0]):
@@ -246,7 +256,7 @@ def parse_gcode(path):
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
 
-    objects = {"per_obj": per_obj, "tower": tower_mm, "wissels": wissels,
+    objects = {"per_obj": per_obj, "tower": tower_mm, "wissels": wissels, "flush": flush_mm,
                "names": obj_names, "markers": markers,
                "names_from_files": names_from_neighbours(path)}
     return header, config, extruded_mm, objects
@@ -540,30 +550,24 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
                              "gram": round(sum(r["gram"] for r in rows), 2)})
         objecten.sort(key=lambda o: -o["gram"])
 
-        # Afval per filament. Tower: uit de G-code. Purged: zoals Bambu Studio uit de
-        # flush-tabel (flush_volumes_matrix, mm3 per wissel van -> naar, x flush_multiplier),
-        # toegerekend aan het nieuwe filament. Model = totaal - purged - tower.
+        # Afval per filament, zoals 'Slicing Result' in Bambu Studio:
+        #   Tower  = printbewegingen in de Prime tower
+        #   Purged = doorspoelen tussen '; FLUSH_START' en '; FLUSH_END'
+        #   Model  = totaal (header) - purged - tower
         tower = {i: raw_g(i, mm) for i, mm in (objects.get("tower") or {}).items()}
         slots = sorted(set(fil_by_slot) | set(model_g) | set(tower))
         totaal = {}
         for i in slots:
             tot = fil_by_slot.get(i, {}).get("gram")
             totaal[i] = tot if tot is not None else raw_g(i, extruded_mm.get(i, 0.0))
-        matrix = [to_float(x) for x in split_list(config.get("flush_volumes_matrix"))]
-        n = int(round(math.sqrt(len(matrix)))) if matrix else 0
-        mult = to_float((split_list(config.get("flush_multiplier")) or ["1"])[0]) or 1.0
+        # Purged zoals Bambu Studio: wat tussen '; FLUSH_START' en '; FLUSH_END' gespoten wordt
+        # (getoetst: 2 wissels x 43,6 mm = 0,28 g = 'Purged' in Slicing Result).
         flush = None
-        if n and n * n == len(matrix) and None not in matrix and objects.get("wissels"):
-            flush = {}
-            for van, naar in objects["wissels"]:
-                if van < n and naar < n:
-                    vol = matrix[van * n + naar] * mult                       # mm3
-                    flush[naar] = flush.get(naar, 0.0) + vol / 1000.0 * (at(densities, naar) or 1.24)
-        # LET OP: getoetst aan een echte slice komt de flush-tabel NIET uit op 'Purged' van
-        # Bambu Studio (die rekent er nog iets bij). Alleen ter controle bewaren, niet gebruiken.
-        flush_tabel = {str(i + 1): round(g, 3) for i, g in (flush or {}).items()}
-        flush = None
-        purged_bron = "rest (totaal - model - tower)"
+        if objects.get("flush"):
+            flush = {i: raw_g(i, mm) for i, mm in objects["flush"].items()}
+            if any(flush.get(i, 0.0) + tower.get(i, 0.0) > totaal[i] + 0.02 for i in slots):
+                flush = None                                   # past niet: rest-methode
+        purged_bron = "FLUSH_START/END" if flush is not None else "rest (totaal - model - tower)"
         if flush is not None:
             # model per filament = totaal - purged - tower; objecten naar verhouding bijstellen
             for i in slots:
@@ -602,7 +606,6 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "totaal_gram": total_g,
         "verbruik_per_filament": verbruik,     # zoals Bambu: model / purged / tower / totaal
         "purged_bron": purged_bron if objecten else None,
-        "purged_flush_tabel": flush_tabel if objecten else None,      # alleen ter controle
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,
