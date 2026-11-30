@@ -57,7 +57,8 @@ def main():
         return
 
     print("\n5. Accepteert de server de sleutel?")
-    req = urllib.request.Request(url + "/api/koppeling", headers={"Authorization": "Bearer " + (sleutel or "")})
+    req = urllib.request.Request(url + "/api/koppeling",
+                                 headers={"Authorization": "Bearer " + sleutel} if sleutel else {})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read().decode())

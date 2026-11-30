@@ -451,7 +451,8 @@ def bewaking():
         return None
     # Bambu-script: sleutel van het profiel
     if (request.method, pad) in SCRIPT_API:
-        sleutel = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        # 'Bearer <sleutel>'; een lege sleutel ('Bearer' of 'Bearer ') telt als geen sleutel
+        sleutel = re.sub(r"^\s*Bearer\b", "", request.headers.get("Authorization") or "", flags=re.I).strip()
         if not sleutel and GASTEN:
             # zonder sleutel: naar het gedeelde gastprofiel (zichtbaar voor iedereen zonder account)
             g.uid, g.user, g.gast = None, None, True
