@@ -47,9 +47,16 @@ async function loadPrinters() {
   if (PRINTERS) return PRINTERS;
   try { PRINTERS = await (await fetch("/static/printers.json")).json(); }
   catch { PRINTERS = { printers: [], gebruik: {} }; }
-  $("#printer-lijst").innerHTML = PRINTERS.printers
-    .map(p => `<option value="${esc(p.merk + " " + p.model)}">± ${p.watt} W</option>`).join("");
   return PRINTERS;
+}
+// Keuzelijst printer (net als 'Gebruik'): per merk gegroepeerd, met als laatste 'zelf invullen'
+const ANDERS = "__anders";
+function printerOpties() {
+  const merken = [...new Set(PRINTERS.printers.map(p => p.merk))];
+  return `<option value="">– kies je printer –</option>` +
+    merken.map(m => `<optgroup label="${esc(m)}">` + PRINTERS.printers.filter(p => p.merk === m)
+      .map(p => `<option value="${esc(p.merk + " " + p.model)}">${esc(p.merk + " " + p.model)}</option>`).join("") + `</optgroup>`).join("") +
+    `<option value="${ANDERS}">Andere printer (zelf invullen)</option>`;
 }
 const profielOpties = () => `<option value="">– kies –</option>` +
   Object.entries(PRINTERS.gebruik).map(([k, g]) => `<option value="${k}">${esc(g.label)}</option>`).join("");
@@ -58,7 +65,7 @@ function bekendePrinter(blk) {
   return (PRINTERS?.printers || []).find(p => (p.merk + " " + p.model).toLowerCase() === naam) || null;
 }
 function printerBlokBijwerken(blk) {
-  const p = bekendePrinter(blk), eigen = !!$(".p-naam", blk).value.trim() && !p;
+  const p = bekendePrinter(blk), eigen = $(".p-keuze", blk).value === ANDERS;
   const uw = num($(".p-uw", blk).value), jr = num($(".p-jr", blk).value);
   const watt = num($(".p-watt", blk).value), lev = num($(".p-lev", blk).value);
   const delen = [];
@@ -92,8 +99,13 @@ function addPrinterBlok(pr = {}, standaard = false) {
   const blk = $("#printer-tpl").content.firstElementChild.cloneNode(true);
   blk.dataset.id = pr.id || ("p" + Date.now().toString(36) + (printerTeller++));
   $(".p-profiel", blk).innerHTML = profielOpties();
+  $(".p-keuze", blk).innerHTML = printerOpties();
   const gp = PRINTERS.gebruik[pr.gebruik_profiel] || {};
   $(".p-naam", blk).value = pr.naam || "";
+  // bekende printer: kiezen in de lijst; anders 'Andere printer' met de naam in het tekstveld
+  const bekend = bekendePrinter(blk);
+  $(".p-keuze", blk).value = bekend ? bekend.merk + " " + bekend.model : (pr.naam ? ANDERS : "");
+  $(".p-naam", blk).classList.toggle("hidden", $(".p-keuze", blk).value !== ANDERS);
   $(".p-prijs", blk).value = pr.prijs ?? "";
   $(".p-profiel", blk).value = pr.gebruik_profiel || "";
   $(".p-uw", blk).value = pr.uur_per_week || gp.uur_per_week || "";
@@ -103,6 +115,13 @@ function addPrinterBlok(pr = {}, standaard = false) {
   $(".pb-std input", blk).checked = standaard;
   const bp = bekendePrinter(blk);
   blk.dataset.autoWatt = bp && bp.watt === +pr.watt ? pr.watt : "";
+  $(".p-keuze", blk).addEventListener("change", () => {
+    const k = $(".p-keuze", blk).value, naamVeld = $(".p-naam", blk);
+    naamVeld.classList.toggle("hidden", k !== ANDERS);
+    if (k === ANDERS) { if (bekendePrinter(blk)) naamVeld.value = ""; naamVeld.focus(); }
+    else naamVeld.value = k;                                       // bekende printer of leeg
+    naamVeld.dispatchEvent(new Event("input"));
+  });
   $(".p-naam", blk).addEventListener("input", () => {
     const p = bekendePrinter(blk);
     if (p) { $(".p-watt", blk).value = p.watt; blk.dataset.autoWatt = p.watt; }
@@ -138,7 +157,7 @@ function addPrinterBlok(pr = {}, standaard = false) {
 }
 $("#printer-add").onclick = () => {
   const blk = addPrinterBlok({}, !$("#printer-blokken .printer-blok"));
-  $(".p-naam", blk).focus();
+  $(".p-keuze", blk).focus();
 };
 function printersUitBlokken() {
   return $$("#printer-blokken .printer-blok").map(blk => ({
