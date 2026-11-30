@@ -149,12 +149,27 @@ function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = fals
 }
 $("#fil-add").onclick = () => { addFilRow(); recalc(); };
 
+// Printtijd als uu:mm:ss (zoals Bambu Studio). Invoer mag ook "23:30" (mm:ss) of
+// een los getal in minuten zijn.
+function minNaarDuur(min) {
+  const t = Math.round((+min || 0) * 60), p = n => String(n).padStart(2, "0");
+  return `${p(Math.floor(t / 3600))}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}`;
+}
+function duurNaarMin(txt) {
+  const s = String(txt || "").trim().replace(",", ".");
+  if (!s.includes(":")) return num(s);
+  const d = s.split(":").map(x => parseFloat(x) || 0);
+  const [h, m, sec] = d.length === 3 ? d : [0, d[0], d[1]];
+  return h * 60 + m + sec / 60;
+}
+$("#print_min").addEventListener("change", e => { e.target.value = minNaarDuur(duurNaarMin(e.target.value)); });
 function currentInput() {
   const inp = { filaments: $$("#fil-table tbody tr").map(tr => ({
     type: $(".f-type", tr).value.trim(), gram: num($(".f-gram", tr).value),
     kleur: tr.dataset.kleur || "", kleur_naam: $(".f-naam", tr).value.trim(), afval: false,
   })).concat(state.afval || []) };     // afval wordt niet getoond maar telt wel mee
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
+  inp.print_min = duurNaarMin($("#print_min").value);
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
   inp.zelf_ontworpen = $("#zelf_ontworpen").checked;
@@ -175,6 +190,7 @@ function setInput(p) {
   $("#naam").value = p.naam || "";
   state.productId = p.id || null;
   calcFields.forEach(k => { if (inp[k] !== undefined) $("#" + k).value = inp[k]; });
+  $("#print_min").value = minNaarDuur(inp.print_min || 0);
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
   $("#eenheid").value = inp.eenheid || "stuk";
   updateUnits();
@@ -325,11 +341,13 @@ async function applySlice(useSliceName) {
   state.productId = null;
   return j;
 }
+// Gram altijd met 2 decimalen, zoals Bambu Studio: 4.1 -> "4,10 g"
+function gram2(v) { return (Math.round((+v || 0) * 100) / 100).toFixed(2).replace(".", ",") + " g"; }
 // "Purged 1,11 g · Tower 1,15 g" (zelfde namen als 'Slicing Result' in Bambu Studio)
 function afvalLabel(afval) {
   const som = k => Math.round(afval.reduce((a, r) => a + (r[k] || 0), 0) * 100) / 100;
   if (!afval.some(r => "purged" in r)) return "purge, prime tower";   // oudere slices
-  const g = v => String(v).replace(".", ",") + " g";
+  const g = gram2;
   return `Purged ${g(som("purged"))} · Tower ${g(som("tower"))}`;
 }
 function renderObjecten(objs, afval) {
@@ -345,10 +363,10 @@ function renderObjecten(objs, afval) {
     <tr><td style="width:30px">${enkel ? "" : `<input type="checkbox" value="${esc(o.id)}">`}</td>
       <td>${esc(o.naam)}</td>
       <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
-      <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("") +
+      <td class="r">${gram2(o.gram)}</td></tr>`).join("") +
     ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: ${afvalLabel(afval)}</td>
       <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
-      <td class="r">${String(Math.round(afval.reduce((a, r) => a + (r.gram || 0), 0) * 100) / 100).replace(".", ",")} g</td></tr>` : "");
+      <td class="r">${gram2(afval.reduce((a, r) => a + (r.gram || 0), 0))}</td></tr>` : "");
   $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
 }
 // Objectnamen ontbreken (oranje tip)? Zodra de gebruiker naar Bambu Studio gaat om op Ctrl+S

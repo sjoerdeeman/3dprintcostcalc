@@ -483,12 +483,16 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         return lst[i] if i < len(lst) else None
 
     filaments = []
+    exact_g = {}                              # slot -> gram, niet afgerond
     for i in sorted(set(used_slots) | set(extruded_mm)):
         dens = at(densities, i) or 1.24
         diam = at(diameters, i) or 1.75
         mm = at(used_mm, i) or extruded_mm.get(i)
         g = at(used_g, i)
         source = "slicer"
+        if i in hdr_mm:                       # lengte staat preciezer in de header dan gewicht
+            g = (hdr_mm[i] / 10.0) * math.pi * (diam / 20.0) ** 2 * dens
+        exact_g[i] = g
         if g is None and mm is not None:
             area_cm2 = math.pi * (diam / 20.0) ** 2          # mm -> cm
             g = (mm / 10.0) * area_cm2 * dens
@@ -521,7 +525,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
     def row(i, g, **extra):
         f = fil_by_slot.get(i, {})
         return {"slot": i + 1, "type": f.get("type"), "kleur": f.get("kleur"),
-                "profiel": f.get("profiel"), "gram": round(g, 2), **extra}
+                "profiel": f.get("profiel"), "gram": round(g, 3), **extra}   # pas bij tonen afronden
 
     objecten, overig, verbruik = [], [], {}
     if objects and objects.get("per_obj"):
@@ -558,7 +562,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         slots = sorted(set(fil_by_slot) | set(model_g) | set(tower))
         totaal = {}
         for i in slots:
-            tot = fil_by_slot.get(i, {}).get("gram")
+            tot = exact_g.get(i)
             totaal[i] = tot if tot is not None else raw_g(i, extruded_mm.get(i, 0.0))
         # Purged zoals Bambu Studio: wat tussen '; FLUSH_START' en '; FLUSH_END' gespoten wordt
         # (getoetst: 2 wissels x 43,6 mm = 0,28 g = 'Purged' in Slicing Result).
@@ -577,7 +581,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
                     for o in objecten:
                         for r in o["filamenten"]:
                             if r["slot"] == i + 1:
-                                r["gram"] = round(r["gram"] * f, 2)
+                                r["gram"] = round(r["gram"] * f, 3)
                 model_g[i] = doel
             for o in objecten:
                 o["gram"] = round(sum(r["gram"] for r in o["filamenten"]), 2)
@@ -588,7 +592,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
             verbruik[str(i + 1)] = {"model": round(m, 2), "purged": round(purge, 2),
                                     "tower": round(t, 2), "totaal": round(tot, 2)}
             if purge + t >= 0.005:
-                overig.append(row(i, purge + t, purged=round(purge, 2), tower=round(t, 2)))
+                overig.append(row(i, purge + t, purged=round(purge, 3), tower=round(t, 3)))
 
     return {
         "geexporteerd_op": datetime.now().isoformat(timespec="seconds"),

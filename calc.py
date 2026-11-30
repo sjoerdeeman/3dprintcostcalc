@@ -216,5 +216,5 @@ def input_uit_slice(slice_data, s: Settings, object_ids=None) -> CalcInput:
                                     gram=round(float(f["gram"]), 2), kleur=hexcode,
                                     kleur_naam=s.kleur_namen.get(hexcode, ""), afval=is_afval))
     total_g = sum(f.gram for f in fils)
-    return CalcInput(print_min=round(secs / 60.0, 1), filaments=fils,
+    return CalcInput(print_min=round(secs / 60.0, 4), filaments=fils,
                      foutmarge_pct=s.foutmarge_voor(total_g))
