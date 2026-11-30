@@ -96,3 +96,49 @@ label.zelf-invullen .veld-melding { display: block; color: var(--warn); }
 .pb-kop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .pb-kop .pb-std { margin: 0; font-weight: 600; }
 .printer-blok:has(.pb-std input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-2); }
+
+/* ====================================================================== mobiel */
+.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#install-btn { background: var(--accent); border-color: var(--accent); padding: 5px 12px; font-size: 13px; }
+/* geïnstalleerde app: alleen de rekentool, geen welkomstpagina of script-download */
+html.standalone .hdr-link, html.standalone .alleen-site { display: none !important; }
+html.standalone header h1 a.home-link { pointer-events: none; }
+
+@media (max-width: 760px) {
+  body { font-size: 15px; }
+  header { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px calc(6px); }
+  header h1 { flex: 1; }
+  header nav { order: 3; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding-bottom: 2px; }
+  header nav::-webkit-scrollbar { display: none; }
+  header nav button { padding: 8px 12px; flex: 0 0 auto; }
+  .version { display: none; }
+  main { padding: 10px; }
+  .cols { align-items: stretch; }
+  .col { width: 100%; }
+  select { max-width: 100%; text-overflow: ellipsis; }
+  .card { padding: 13px; border-radius: 12px; }
+  /* iOS zoomt niet in op velden met tekst van 16px of groter */
+  input, select, textarea { font-size: 16px; }
+  .grid2, .grid2.split { grid-template-columns: 1fr; }
+  .grid2 > span:empty { display: none; }
+  .row select { flex: 1 0 100%; min-width: 0; }
+  .row button { flex: 1; }
+  #obj-table td { padding: 8px 4px; }
+  #obj-table .swatch { width: 20px; height: 20px; }
+  #obj-table td.r { white-space: nowrap; }
+  /* filament: kaartje per regel in plaats van 5 kolommen */
+  #fil-table thead { display: none; }
+  #fil-table tbody tr { display: grid; grid-template-columns: 34px 1fr 92px 30px; gap: 4px 6px; align-items: center;
+                        padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #fil-table tbody td { padding: 0; }
+  #fil-table tbody td:nth-child(1) { grid-row: 1 / span 2; }
+  #fil-table tbody td:nth-child(2) { grid-column: 2 / span 2; }
+  #fil-table tbody td:nth-child(3) { grid-column: 2; grid-row: 2; }
+  #fil-table tbody td:nth-child(4) { grid-column: 3; grid-row: 2; }
+  #fil-table tbody td:nth-child(5) { grid-column: 4; grid-row: 1; }
+  #fil-table tbody td:nth-child(2) input { width: 100% !important; }
+  .scroll-x table { min-width: 560px; }
+  .actions button, .actions select { flex: 1 1 auto; }
+  #toast { left: 12px; right: 12px; bottom: 12px; text-align: center; }
+  .printer-blok { padding: 10px; }
+}

@@ -42,6 +42,14 @@ def index():
     return render_template("index.html", version=VERSION)
 
 
+@app.get("/sw.js")
+def service_worker():
+    """Service worker van de installeerbare app; vanaf / geserveerd zodat scope /app mag."""
+    r = send_file(Path(__file__).resolve().parent / "static" / "sw.js", mimetype="text/javascript", max_age=0)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
 # ---------------------------------------------------------------- script voor Bambu Studio
 SCRIPT = Path(__file__).resolve().parent / "tools" / "bambu_export.py"
 

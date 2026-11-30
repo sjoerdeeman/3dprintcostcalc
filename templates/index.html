@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Printkosten</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#1f2328">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Printkosten">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
+<script>
+  // Geïnstalleerde app (standalone): alleen de rekentool tonen
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) document.documentElement.classList.add("standalone");
+</script>
 <link rel="stylesheet" href="/static/style.css?v={{ version }}">
 </head>
 <body>
@@ -15,6 +27,7 @@
     <button data-tab="docs">Offerte / Factuur</button>
     <button data-tab="settings">Instellingen</button>
   </nav>
+  <button id="install-btn" class="hidden" type="button">⬇ Installeer app</button>
   <a href="/download" class="hdr-link">Download script</a>
   <span class="version">v{{ version }}</span>
 </header>
@@ -157,11 +170,11 @@
 <section id="tab-products" class="tab">
   <div class="card">
     <h2>Producten</h2>
-    <table class="list" id="prod-table">
+    <div class="scroll-x"><table class="list" id="prod-table">
       <thead><tr><th>Product</th><th class="r">Kostprijs/stuk</th><th class="r">Aantal</th>
         <th class="r">Verkoopprijs/stuk</th><th class="r">Winst op kostprijs</th><th></th></tr></thead>
       <tbody></tbody>
-    </table>
+    </table></div>
     <p class="hint">Prijzen worden steeds opnieuw berekend met de huidige instellingen.</p>
   </div>
 </section>
@@ -175,10 +188,10 @@
           <button id="new-offerte">+ Offerte</button>
           <button id="new-factuur">+ Factuur</button>
         </div>
-        <table class="list clickable" id="doc-table">
+        <div class="scroll-x"><table class="list clickable" id="doc-table">
           <thead><tr><th>Nummer</th><th>Datum</th><th>Klant</th><th class="r">Totaal</th></tr></thead>
           <tbody></tbody>
-        </table>
+        </table></div>
       </div>
     </div>
     <div class="col">
@@ -199,11 +212,11 @@
             <label>E-mail <input data-k="email"></label>
           </div>
           <h3>Regels <span class="hint">(prijzen excl. btw)</span></h3>
-          <table class="edit" id="line-table">
+          <div class="scroll-x"><table class="edit" id="line-table">
             <thead><tr><th>Omschrijving</th><th style="width:80px">Aantal</th><th style="width:120px">Prijs/stuk</th>
               <th style="width:110px" class="r">Totaal</th><th style="width:36px"></th></tr></thead>
             <tbody></tbody>
-          </table>
+          </table></div>
           <div class="row">
             <select id="d-prod"></select>
             <button id="d-add-prod" class="ghost">+ Product</button>
@@ -339,5 +352,20 @@
 
 <div id="toast"></div>
 <script src="/static/app.js?v={{ version }}"></script>
+<script>
+  // Installeerbare app (PWA)
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/app" }).catch(() => {});
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault(); installPrompt = e;
+    document.getElementById("install-btn").classList.remove("hidden");
+  });
+  document.getElementById("install-btn").addEventListener("click", async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null;
+    document.getElementById("install-btn").classList.add("hidden");
+  });
+  window.addEventListener("appinstalled", () => document.getElementById("install-btn").classList.add("hidden"));
+</script>
 </body>
 </html>

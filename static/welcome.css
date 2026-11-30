@@ -187,3 +187,11 @@ p code, li code { background: var(--accent-2); padding: 1px 5px; border-radius: 
 }
 .small-link { margin-top: 16px; font-size: 15px; color: var(--muted); }
 .dl-step > div { min-width: 0; }
+.dl-app { display: flex; gap: 24px; align-items: center; background: var(--card); border: 2px solid var(--accent);
+          border-radius: 18px; padding: 26px; margin-bottom: 18px; }
+.dl-app h2 { font-size: 24px; margin-bottom: 8px; }
+.dl-app p { color: #374151; }
+.dl-app-lijst { padding-left: 20px; color: #374151; margin: 0 0 18px; }
+.dl-app-lijst li { margin-bottom: 6px; }
+.dl-app-icoon { border-radius: 26px; box-shadow: 0 14px 30px rgba(31, 122, 77, .3); flex: 0 0 auto; }
+@media (max-width: 600px) { .dl-app { flex-direction: column-reverse; align-items: flex-start; padding: 20px; } .dl-app-icoon { width: 84px; height: 84px; border-radius: 20px; } }
