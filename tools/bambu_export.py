@@ -662,9 +662,13 @@ def send_to_server(record, out_dir, name):
                 item.unlink()
         except Exception as e:
             if getattr(e, "code", None) in (401, 403):
-                reden = ("geweigerd: de sleutel ontbreekt of klopt niet. Download api_key.txt in Printkosten "
-                         "(Account -> Bambu Studio-koppeling) en zet hem naast bambu_export.py. "
-                         "De slices in _wachtrij worden daarna vanzelf verstuurd.")
+                try:
+                    server_zegt = json.loads(e.read().decode("utf-8")).get("error", "")
+                except Exception:
+                    server_zegt = ""
+                reden = (f"geweigerd ({e.code}): {server_zegt or 'de sleutel ontbreekt of klopt niet.'} "
+                         f"api_key.txt {'gevonden' if API_KEY else 'NIET gevonden'} naast het script. "
+                         "De slices in _wachtrij worden verstuurd zodra dit klopt.")
             else:
                 reden = f"server niet bereikbaar ({SERVER_URL}): {e}"
             with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:

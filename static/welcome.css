@@ -226,3 +226,4 @@ p code, li code { background: var(--accent-2); padding: 1px 5px; border-radius: 
 .btn.ghost-donker { background: #fff; color: var(--text); border: 2px solid #cdd1d7; }
 .btn.ghost-donker:hover { border-color: var(--accent); color: var(--accent); box-shadow: none; }
 .gast-uitleg { text-align: center; margin: 8px 0 0 !important; }
+.dl-waarschuwing { background: #fdf4e7; border: 1px solid #f3d9b1; color: #7a4a0b; border-radius: 10px; padding: 10px 12px; font-size: 14px; }

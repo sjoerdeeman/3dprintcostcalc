@@ -126,6 +126,10 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
 
 .gast-pil { background: #fdf4e7; color: #7a4a0b; font-size: 12px; padding: 4px 10px; border-radius: 99px; text-decoration: none; white-space: nowrap; }
 
+.gast-melding { background: #fdf4e7; border: 1px solid #f3d9b1; color: #7a4a0b; border-radius: 10px; padding: 10px 14px;
+                margin-bottom: 14px; font-size: 13.5px; }
+.gast-melding a { color: #7a4a0b; font-weight: 600; }
+
 /* ====================================================================== mobiel */
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 #install-btn { background: var(--accent); border-color: var(--accent); padding: 5px 12px; font-size: 13px; }

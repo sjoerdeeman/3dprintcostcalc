@@ -406,7 +406,7 @@ def delete_document(did):
 
 PUBLIEK = {"/", "/download", "/download/bambu_export.py", "/api/script", "/sw.js", "/favicon.ico",
            "/login", "/registreren"}
-SCRIPT_API = {("POST", "/api/slices"), ("POST", "/api/slices/namen")}
+SCRIPT_API = {("POST", "/api/slices"), ("POST", "/api/slices/namen"), ("GET", "/api/koppeling")}
 login_rem, code_rem = auth.Rem(5, 15), auth.Rem(10, 15)
 # 'Doorgaan zonder account' aan, tenzij GASTEN=0 in de omgeving staat
 GASTEN = os.environ.get("GASTEN", "1") != "0"
@@ -452,9 +452,18 @@ def bewaking():
     # Bambu-script: sleutel van het profiel
     if (request.method, pad) in SCRIPT_API:
         sleutel = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        if not sleutel and GASTEN:
+            # zonder sleutel: naar het gedeelde gastprofiel (zichtbaar voor iedereen zonder account)
+            g.uid, g.user, g.gast = None, None, True
+            g.pid = DB.gast_profiel()
+            return None
+        if not sleutel:
+            return jsonify(error="Geen sleutel ontvangen: api_key.txt staat niet naast het script, het script "
+                                 "is nog een oude versie, of de proxy laat de Authorization-header niet door."), 401
         p = DB.profiel_van_sleutel(sleutel)
         if not p:
-            return jsonify(error="Geen of ongeldige sleutel. Download api_key.txt via de downloadpagina."), 401
+            return jsonify(error="Onbekende sleutel: download api_key.txt opnieuw (Account -> "
+                                 "Bambu Studio-koppeling)."), 401
         g.uid, g.pid = p["user_id"], p["id"]
         return None
     u = ingelogde_user()
@@ -730,6 +739,19 @@ def api_profiel_sleutel(pid):
         DB.nieuwe_sleutel(pid)
     DB.log("nieuwe scriptsleutel", g.uid, pid)
     return jsonify(ok=True)
+
+
+@app.get("/api/koppeling")
+def api_koppeling():
+    """Controle voor het script: klopt de sleutel, en bij welk profiel hoort hij?"""
+    p = DB.profiel(g.pid)
+    u = DB.user(p["user_id"]) if p and p["user_id"] else None
+    gast = not u
+    return jsonify(ok=True, profiel=p["naam"] if p else None, gast=gast,
+                   account=u["email"] if u else "gast (zonder account)",
+                   waarschuwing=("Zonder sleutel komen je slices in het gedeelde gastprofiel: iedereen die zonder "
+                                 "account doorgaat, kan ze zien. Gebruik een account en api_key.txt om ze privé "
+                                 "te houden.") if gast else "")
 
 
 @app.get("/download/api_key.txt")
