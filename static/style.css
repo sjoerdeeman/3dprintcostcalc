@@ -110,7 +110,7 @@ label.zelf-invullen .veld-melding { display: block; color: var(--warn); }
 #tbs-table tbody td:nth-child(6) { grid-column: 3; grid-row: 1; }
 #tbs-table .tbs-veld { margin: 0; font-size: 11.5px; flex: 1 1 140px; }
 #tbs-table .tbs-veld i { font-style: normal; opacity: .75; }
-#tbs-table td:nth-child(4) .tbs-veld { flex: 0 0 120px; }
+#tbs-table td:nth-child(4) .tbs-veld { flex: 0 0 190px; }
 .tbs-uitkomst { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .tbs-label { font-weight: 600; }
 .tbs-stuk { color: var(--muted); white-space: nowrap; }

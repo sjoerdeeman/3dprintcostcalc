@@ -150,7 +150,8 @@ function addTbsRow(t = {}) {
   tr.innerHTML = `<td><label class="tbs-veld">Categorie<select class="tbs-cat">${catOpties(cat)}</select></label></td>
     <td class="tbs-spec"></td>
     <td><label class="tbs-veld">Prijs (€)<input class="tbs-prijs" type="number" step="0.01" min="0" value="${esc(t.prijs ?? "")}"></label></td>
-    <td><label class="tbs-veld">Per<select class="tbs-per">${[1, 10, 100, 1000].map(n => `<option value="${n}"${+(t.per || 1) === n ? " selected" : ""}>per ${n.toLocaleString("nl-NL")}</option>`).join("")}</select></label></td>
+    <td><label class="tbs-veld">Aantal stuks voor die prijs<input class="tbs-per" type="number" min="1" step="1"
+          placeholder="bijv. 1, 100 of 1000" value="${t.per ? esc(t.per) : ""}"></label></td>
     <td class="tbs-uitkomst"><span class="tbs-label"></span><span class="tbs-stuk"></span></td>
     <td><button class="x" title="Verwijderen" type="button">✕</button></td>`;
   const catSel = $(".tbs-cat", tr);
