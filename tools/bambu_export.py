@@ -658,8 +658,14 @@ def send_to_server(record, out_dir, name):
             if _post(json.loads(item.read_text(encoding="utf-8"))):
                 item.unlink()
         except Exception as e:
+            if getattr(e, "code", None) in (401, 403):
+                reden = ("geweigerd: de sleutel ontbreekt of klopt niet. Download api_key.txt in Printkosten "
+                         "(Account -> Bambu Studio-koppeling) en zet hem naast bambu_export.py. "
+                         "De slices in _wachtrij worden daarna vanzelf verstuurd.")
+            else:
+                reden = f"server niet bereikbaar ({SERVER_URL}): {e}"
             with open(out_dir / "export_errors.log", "a", encoding="utf-8") as f:
-                f.write(f"--- {datetime.now().isoformat()} server niet bereikbaar ({SERVER_URL}): {e}\n")
+                f.write(f"--- {datetime.now().isoformat()} {reden}\n")
             break
 
 
