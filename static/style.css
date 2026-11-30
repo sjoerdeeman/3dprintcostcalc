@@ -88,3 +88,7 @@ tr.totaal-row td { font-weight: 600; border-top: 2px solid var(--line); }
 .f-merk { font-size: 11.5px; color: var(--muted); margin-top: 2px; padding-left: 2px; }
 header a.hdr-link { color: #cfd3da; font-size: 13px; text-decoration: none; }
 header a.hdr-link:hover { color: #fff; }
+.veld-uitleg { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.veld-melding { display: none; font-size: 12px; margin-top: 3px; }
+label.zelf-invullen input { border-color: #e8a33d; background: #fff7eb; box-shadow: 0 0 0 3px rgba(232, 163, 61, .18); }
+label.zelf-invullen .veld-melding { display: block; color: var(--warn); }

@@ -70,7 +70,9 @@ class Settings:
     kwh_prijs: float = 0.35
     printer_watt: float = 150.0
     printer_model: str = ""             # bijv. "Bambu Lab P1S" (uit static/printers.json), "" = eigen invoer
-    gebruik_profiel: str = ""           # "hobby", "klein", "middel" of "" (levensduur zelf ingevuld)
+    gebruik_profiel: str = ""           # "hobby", "klein", "middel", "eigen" of "" (levensduur zelf ingevuld)
+    gebruik_uur_per_week: float = 0.0   # hoeveel uur per week de printer gemiddeld print
+    gebruik_jaren: float = 0.0          # in hoeveel jaar de printer terugverdiend moet zijn
     # foutmarge-staffel op gewicht per plaat (gram): (tot en met gram, %)
     foutmarge_staffel: list = field(default_factory=lambda: [[500, 20.0], [1000, 30.0], [999999, 40.0]])
     filament_prijzen: dict = field(default_factory=lambda: {
@@ -106,6 +108,7 @@ class Settings:
 @dataclass
 class CalcResult:
     stroom: float = 0.0          # per plaat
+    stroom_kwh: float = 0.0      # per plaat
     filament: float = 0.0        # per plaat (product, zonder afval)
     filament_afval: float = 0.0  # per plaat (purge / prime tower / prime line)
     gram_afval: float = 0.0
@@ -131,6 +134,7 @@ def machine_kosten(minutes, s: Settings):
 def bereken(inp: CalcInput, s: Settings) -> CalcResult:
     r = CalcResult()
     r.stroom, r.afschrijving = machine_kosten(inp.print_min, s)
+    r.stroom_kwh = (inp.print_min / 60.0) * (s.printer_watt / 1000.0)
 
     for f in inp.filaments:
         ppg, known = s.prijs_per_gram(f.type)

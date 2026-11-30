@@ -1,60 +1,68 @@
 {
-  "_uitleg": "watt = geschat gemiddeld verbruik tijdens printen (PLA, verwarmd bed, zonder kamerverwarming tenzij standaard). max_uur = geschatte technische levensduur in printuren voordat grote onderdelen (motoren, lagers, hotend-assemblage, voeding) vervangen moeten worden. Beide zijn schattingen: meet je het zelf, vul dan je eigen waarde in.",
-  "gebruik": {
-    "hobby":   {"label": "Hobby (± 8 uur/week)",               "uur_per_week": 8,   "jaren": 5},
-    "klein":   {"label": "Klein bedrijf / zzp (± 40 uur/week)", "uur_per_week": 40,  "jaren": 3},
-    "middel":  {"label": "Middelgroot bedrijf (± 100 uur/week)", "uur_per_week": 100, "jaren": 2}
+ "_uitleg": "watt = ruim geschat gemiddeld verbruik (± 20% boven het gemiddelde, zodat de stroomkosten nooit tegenvallen) tijdens printen (PLA, verwarmd bed, zonder kamerverwarming tenzij standaard). max_uur = geschatte technische levensduur in printuren voordat grote onderdelen (motoren, lagers, hotend-assemblage, voeding) vervangen moeten worden. Beide zijn schattingen: meet je het zelf, vul dan je eigen waarde in.",
+ "gebruik": {
+  "hobby": {
+   "label": "Hobby (± 8 uur/week)",
+   "uur_per_week": 8,
+   "jaren": 5
   },
-  "printers": [
-    {"merk": "Bambu Lab", "model": "A1 mini",              "watt": 80,  "max_uur": 6000},
-    {"merk": "Bambu Lab", "model": "A1",                   "watt": 95,  "max_uur": 7000},
-    {"merk": "Bambu Lab", "model": "P1P",                  "watt": 110, "max_uur": 8000},
-    {"merk": "Bambu Lab", "model": "P1S",                  "watt": 120, "max_uur": 8000},
-    {"merk": "Bambu Lab", "model": "P2S",                  "watt": 130, "max_uur": 9000},
-    {"merk": "Bambu Lab", "model": "X1 Carbon",            "watt": 130, "max_uur": 10000},
-    {"merk": "Bambu Lab", "model": "X1E",                  "watt": 180, "max_uur": 12000},
-    {"merk": "Bambu Lab", "model": "H2S",                  "watt": 180, "max_uur": 12000},
-    {"merk": "Bambu Lab", "model": "H2D",                  "watt": 200, "max_uur": 12000},
-
-    {"merk": "Prusa", "model": "MINI+",                    "watt": 60,  "max_uur": 8000},
-    {"merk": "Prusa", "model": "MK3S+",                    "watt": 80,  "max_uur": 10000},
-    {"merk": "Prusa", "model": "MK4 / MK4S",               "watt": 85,  "max_uur": 12000},
-    {"merk": "Prusa", "model": "Core One",                 "watt": 100, "max_uur": 12000},
-    {"merk": "Prusa", "model": "XL (1 printkop)",          "watt": 150, "max_uur": 12000},
-    {"merk": "Prusa", "model": "XL (5 printkoppen)",       "watt": 200, "max_uur": 12000},
-
-    {"merk": "Creality", "model": "Ender-3 V2 / Neo",      "watt": 110, "max_uur": 4000},
-    {"merk": "Creality", "model": "Ender-3 V3 SE",         "watt": 110, "max_uur": 4000},
-    {"merk": "Creality", "model": "Ender-3 V3 / V3 KE",    "watt": 120, "max_uur": 5000},
-    {"merk": "Creality", "model": "K1 / K1C",              "watt": 150, "max_uur": 6000},
-    {"merk": "Creality", "model": "K1 Max",                "watt": 200, "max_uur": 6000},
-    {"merk": "Creality", "model": "K2 Plus",               "watt": 250, "max_uur": 8000},
-    {"merk": "Creality", "model": "Hi",                    "watt": 110, "max_uur": 5000},
-
-    {"merk": "Anycubic", "model": "Kobra 2 / 2 Neo",       "watt": 100, "max_uur": 4000},
-    {"merk": "Anycubic", "model": "Kobra 3 (Combo)",       "watt": 120, "max_uur": 5000},
-    {"merk": "Anycubic", "model": "Kobra S1 (Combo)",      "watt": 150, "max_uur": 6000},
-
-    {"merk": "Elegoo", "model": "Neptune 4",               "watt": 120, "max_uur": 4000},
-    {"merk": "Elegoo", "model": "Neptune 4 Pro",           "watt": 130, "max_uur": 4000},
-    {"merk": "Elegoo", "model": "Neptune 4 Max",           "watt": 200, "max_uur": 4000},
-    {"merk": "Elegoo", "model": "Centauri Carbon",         "watt": 150, "max_uur": 6000},
-
-    {"merk": "Qidi", "model": "Q1 Pro",                    "watt": 180, "max_uur": 6000},
-    {"merk": "Qidi", "model": "Plus 4",                    "watt": 220, "max_uur": 7000},
-    {"merk": "Qidi", "model": "X-Plus 3",                  "watt": 200, "max_uur": 6000},
-    {"merk": "Qidi", "model": "X-Max 3",                   "watt": 250, "max_uur": 6000},
-
-    {"merk": "Sovol", "model": "SV06 / SV06 Plus",         "watt": 90,  "max_uur": 4000},
-    {"merk": "Sovol", "model": "SV08",                     "watt": 200, "max_uur": 6000},
-
-    {"merk": "Flashforge", "model": "Adventurer 5M",       "watt": 110, "max_uur": 5000},
-    {"merk": "Flashforge", "model": "Adventurer 5M Pro",   "watt": 120, "max_uur": 5000},
-    {"merk": "Flashforge", "model": "AD5X",                "watt": 120, "max_uur": 5000},
-
-    {"merk": "Artillery", "model": "Sidewinder X3 Plus",   "watt": 150, "max_uur": 4000},
-    {"merk": "Artillery", "model": "Sidewinder X4 Plus",   "watt": 160, "max_uur": 4000},
-
-    {"merk": "Voron", "model": "Voron 2.4 (350 mm)",       "watt": 250, "max_uur": 10000}
-  ]
+  "klein": {
+   "label": "Klein bedrijf / zzp (± 40 uur/week)",
+   "uur_per_week": 40,
+   "jaren": 3
+  },
+  "middel": {
+   "label": "Middelgroot bedrijf (± 100 uur/week)",
+   "uur_per_week": 100,
+   "jaren": 2
+  },
+  "eigen": {
+   "label": "Eigen gebruik (zelf invullen)",
+   "uur_per_week": null,
+   "jaren": null
+  }
+ },
+ "printers": [
+  {"merk": "Bambu Lab", "model": "A1 mini", "watt": 100, "max_uur": 6000},
+  {"merk": "Bambu Lab", "model": "A1", "watt": 115, "max_uur": 7000},
+  {"merk": "Bambu Lab", "model": "P1P", "watt": 135, "max_uur": 8000},
+  {"merk": "Bambu Lab", "model": "P1S", "watt": 145, "max_uur": 8000},
+  {"merk": "Bambu Lab", "model": "P2S", "watt": 160, "max_uur": 9000},
+  {"merk": "Bambu Lab", "model": "X1 Carbon", "watt": 160, "max_uur": 10000},
+  {"merk": "Bambu Lab", "model": "X1E", "watt": 220, "max_uur": 12000},
+  {"merk": "Bambu Lab", "model": "H2S", "watt": 220, "max_uur": 12000},
+  {"merk": "Bambu Lab", "model": "H2D", "watt": 240, "max_uur": 12000},
+  {"merk": "Prusa", "model": "MINI+", "watt": 75, "max_uur": 8000},
+  {"merk": "Prusa", "model": "MK3S+", "watt": 100, "max_uur": 10000},
+  {"merk": "Prusa", "model": "MK4 / MK4S", "watt": 105, "max_uur": 12000},
+  {"merk": "Prusa", "model": "Core One", "watt": 120, "max_uur": 12000},
+  {"merk": "Prusa", "model": "XL (1 printkop)", "watt": 180, "max_uur": 12000},
+  {"merk": "Prusa", "model": "XL (5 printkoppen)", "watt": 240, "max_uur": 12000},
+  {"merk": "Creality", "model": "Ender-3 V2 / Neo", "watt": 135, "max_uur": 4000},
+  {"merk": "Creality", "model": "Ender-3 V3 SE", "watt": 135, "max_uur": 4000},
+  {"merk": "Creality", "model": "Ender-3 V3 / V3 KE", "watt": 145, "max_uur": 5000},
+  {"merk": "Creality", "model": "K1 / K1C", "watt": 180, "max_uur": 6000},
+  {"merk": "Creality", "model": "K1 Max", "watt": 240, "max_uur": 6000},
+  {"merk": "Creality", "model": "K2 Plus", "watt": 300, "max_uur": 8000},
+  {"merk": "Creality", "model": "Hi", "watt": 135, "max_uur": 5000},
+  {"merk": "Anycubic", "model": "Kobra 2 / 2 Neo", "watt": 120, "max_uur": 4000},
+  {"merk": "Anycubic", "model": "Kobra 3 (Combo)", "watt": 145, "max_uur": 5000},
+  {"merk": "Anycubic", "model": "Kobra S1 (Combo)", "watt": 180, "max_uur": 6000},
+  {"merk": "Elegoo", "model": "Neptune 4", "watt": 145, "max_uur": 4000},
+  {"merk": "Elegoo", "model": "Neptune 4 Pro", "watt": 160, "max_uur": 4000},
+  {"merk": "Elegoo", "model": "Neptune 4 Max", "watt": 240, "max_uur": 4000},
+  {"merk": "Elegoo", "model": "Centauri Carbon", "watt": 180, "max_uur": 6000},
+  {"merk": "Qidi", "model": "Q1 Pro", "watt": 220, "max_uur": 6000},
+  {"merk": "Qidi", "model": "Plus 4", "watt": 265, "max_uur": 7000},
+  {"merk": "Qidi", "model": "X-Plus 3", "watt": 240, "max_uur": 6000},
+  {"merk": "Qidi", "model": "X-Max 3", "watt": 300, "max_uur": 6000},
+  {"merk": "Sovol", "model": "SV06 / SV06 Plus", "watt": 110, "max_uur": 4000},
+  {"merk": "Sovol", "model": "SV08", "watt": 240, "max_uur": 6000},
+  {"merk": "Flashforge", "model": "Adventurer 5M", "watt": 135, "max_uur": 5000},
+  {"merk": "Flashforge", "model": "Adventurer 5M Pro", "watt": 145, "max_uur": 5000},
+  {"merk": "Flashforge", "model": "AD5X", "watt": 145, "max_uur": 5000},
+  {"merk": "Artillery", "model": "Sidewinder X3 Plus", "watt": 180, "max_uur": 4000},
+  {"merk": "Artillery", "model": "Sidewinder X4 Plus", "watt": 195, "max_uur": 4000},
+  {"merk": "Voron", "model": "Voron 2.4 (350 mm)", "watt": 300, "max_uur": 10000}
+ ]
 }
