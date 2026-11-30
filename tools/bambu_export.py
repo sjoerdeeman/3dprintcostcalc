@@ -105,7 +105,13 @@ def parse_gcode(path):
         re.compile(r"start printing object, unique label id:\s*(\d+)", re.I),          # Bambu Studio
         re.compile(r"^;\s*printing object\s+(.+?)\s+id:(\d+)\s+copy\s+(\d+)", re.I),  # Prusa-stijl
         re.compile(r"EXCLUDE_OBJECT_START\s+NAME=['\"]?([^'\"\s]+)", re.I),             # Klipper-stijl
+        re.compile(r"^;\s*OBJECT_ID:\s*(\d+)", re.I),                                   # Bambu, 1 object
     ]
+    # Momenten waarop zeker geen object geprint wordt: laagwissel, filamentwissel (M620 = AMS,
+    # inclusief het doorspoelen) en de prime tower. Daarna telt het verbruik als afval tot
+    # de volgende objectmarkering.
+    re_obj_pause = re.compile(r"^(M620 [SM]|;\s*(CHANGE_LAYER|LAYER_CHANGE|WIPE_TOWER_START|"
+                              r"FEATURE:\s*(Prime|Wipe) tower))", re.I)
     re_obj_stop = re.compile(r"(stop printing object|EXCLUDE_OBJECT_END)", re.I)
     re_obj_define = re.compile(r"EXCLUDE_OBJECT_DEFINE\s+NAME=['\"]?([^'\"\s]+)", re.I)
 
@@ -136,6 +142,8 @@ def parse_gcode(path):
                 md = re_obj_define.search(line)
                 if md:
                     obj_names.setdefault(md.group(1), md.group(1))
+            elif obj is not None and re_obj_pause.match(line):
+                obj = None
 
             if line.startswith(";"):
                 if "HEADER_BLOCK_START" in line:
