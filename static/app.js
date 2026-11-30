@@ -38,60 +38,154 @@ function showTab(name) {
 }
 
 // ====================================================================== toebehoren
-// Instellingen: lijst met categorie, naam, afmeting, prijs per 1/10/100/1000 -> prijs per stuk.
+// Instellingen: per categorie eigen velden (lagermodel, M/inch + maat, vorm + maat, vrije naam);
+// de naam wordt daaruit opgebouwd. Prijs per 1/10/100/1000 -> prijs per stuk.
 // Calculatie: onbeperkt toebehoren kiezen met een aantal per stuk.
-const NIEUWE_CAT = "__nieuw";
+const NIEUWE_CAT = "__nieuw", ANDER_MODEL = "__ander";
 const euro4 = v => "€ " + (+v || 0).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(+v || 0) < 0.1 ? 5 : 3 });
 const stukprijs = t => (+t.prijs || 0) / ((+t.per || 1) > 0 ? +t.per : 1);
+const STANDAARD_CATS = ["Magneten", "Sleutelhangerringen", "Lagers", "Draadinserts", "Bouten", "Moeren", "Overig"];
+const LAGERS = [
+  ["608ZZ", "8 × 22 × 7 mm"], ["608-2RS", "8 × 22 × 7 mm"], ["623ZZ", "3 × 10 × 4 mm"], ["624ZZ", "4 × 13 × 5 mm"],
+  ["625ZZ", "5 × 16 × 5 mm"], ["626ZZ", "6 × 19 × 6 mm"], ["688ZZ", "8 × 16 × 5 mm"], ["6000ZZ", "10 × 26 × 8 mm"],
+  ["6001ZZ", "12 × 28 × 8 mm"], ["6002ZZ", "15 × 32 × 9 mm"], ["6200ZZ", "10 × 30 × 9 mm"], ["6201ZZ", "12 × 32 × 10 mm"],
+  ["MR63ZZ", "3 × 6 × 2,5 mm"], ["MR85ZZ", "5 × 8 × 2,5 mm"], ["MR105ZZ", "5 × 10 × 4 mm"], ["MR115ZZ", "5 × 11 × 4 mm"],
+  ["F623ZZ", "3 × 10 × 4 mm, flens"], ["F625ZZ", "5 × 16 × 5 mm, flens"], ["F688ZZ", "8 × 16 × 5 mm, flens"],
+  ["LM8UU", "lineair, 8 mm as"], ["LM10UU", "lineair, 10 mm as"], ["LM12UU", "lineair, 12 mm as"], ["51100", "axiaal, 10 × 24 × 9 mm"],
+];
+const MAG_VORMEN = { "Rond": "Ø × dikte, bijv. 10 × 2 mm", "Rechthoek": "l × b × h, bijv. 20 × 10 × 2 mm",
+                     "Vierkant": "zijde × dikte, bijv. 10 × 3 mm" };
+// Soort velden bij een categorie (op naam, zodat eigen categorieën 'vrij' zijn)
+function tbSoort(cat) {
+  const c = (cat || "").toLowerCase();
+  if (c.includes("lager")) return "lager";
+  if (c.includes("insert")) return "insert";
+  if (c.includes("moer")) return "moer";
+  if (c.includes("bout")) return "bout";
+  if (c.includes("magne")) return "magneet";
+  if (c.includes("sleutelhanger")) return "ring";
+  return "vrij";
+}
+// Naam die overal getoond wordt, opgebouwd uit de velden van de categorie
+function tbLabel(t) {
+  const maat = (t.afmeting || "").trim(), inch = t.systeem === "inch" ? " (inch)" : "";
+  switch (tbSoort(t.categorie)) {
+    case "lager": return `Lager ${t.model || "?"}`;
+    case "bout": return `Bout ${maat}${inch}`.trim();
+    case "moer": return `Moer ${maat}${inch}`.trim();
+    case "insert": return `Draadinsert ${maat}${inch}`.trim();
+    case "magneet": return `Magneet ${(t.vorm || "").toLowerCase()} ${maat}`.replace(/\s+/g, " ").trim();
+    case "ring": return [t.naam || "Sleutelhangerring", maat].filter(Boolean).join(" ");
+    default: return [t.naam || t.categorie || "Toebehoren", maat].filter(Boolean).join(" · ");
+  }
+}
 let tbCats = [];
 function catOpties(gekozen) {
   return tbCats.map(c => `<option${c === gekozen ? " selected" : ""}>${esc(c)}</option>`).join("") +
          `<option value="${NIEUWE_CAT}">+ Nieuwe categorie…</option>`;
 }
-function tbsPerStuk(tr) {
-  $(".tbs-stuk", tr).textContent = euro4(stukprijs({ prijs: num($(".tbs-prijs", tr).value), per: num($(".tbs-per", tr).value) }));
+// De velden die bij de gekozen categorie horen
+function tbsSpecHtml(soort, t) {
+  const veld = (label, html) => `<label class="tbs-veld">${label}${html}</label>`;
+  const systeem = veld("Maatsysteem", `<select class="tbs-systeem"><option value="M"${t.systeem !== "inch" ? " selected" : ""}>Metrisch (M)</option>
+                                       <option value="inch"${t.systeem === "inch" ? " selected" : ""}>Inch</option></select>`);
+  const maatPh = { bout: ["bijv. M3 x 30", 'bijv. #6-32 x 1/2"'], moer: ["bijv. M3", 'bijv. #6-32'],
+                   insert: ["bijv. M3 x 5,7", 'bijv. #4-40 x 1/8"'] };
+  const ph = maatPh[soort] ? maatPh[soort][t.systeem === "inch" ? 1 : 0] : "";
+  switch (soort) {
+    case "lager": {
+      const bekend = LAGERS.some(([m]) => m === t.model);
+      return veld("Lagermodel", `<select class="tbs-model"><option value="">– kies –</option>` +
+          LAGERS.map(([m, d]) => `<option value="${m}"${m === t.model ? " selected" : ""}>${m} (${d})</option>`).join("") +
+          `<option value="${ANDER_MODEL}"${t.model && !bekend ? " selected" : ""}>Ander model (zelf invullen)</option></select>
+          <input class="tbs-model-eigen${t.model && !bekend ? "" : " hidden"}" placeholder="bijv. 6803ZZ" value="${esc(bekend ? "" : t.model || "")}">`);
+    }
+    case "bout": case "moer": case "insert":
+      return systeem + veld("Maat", `<input class="tbs-afm" placeholder="${esc(ph)}" value="${esc(t.afmeting || "")}">`);
+    case "magneet":
+      return veld("Vorm", `<select class="tbs-vorm">${Object.keys(MAG_VORMEN).map(v => `<option${v === (t.vorm || "Rond") ? " selected" : ""}>${v}</option>`).join("")}</select>`) +
+             veld("Maat", `<input class="tbs-afm" placeholder="${esc(MAG_VORMEN[t.vorm || "Rond"])}" value="${esc(t.afmeting || "")}">`);
+    case "ring":
+      return veld("Naam <i>(niet verplicht)</i>", `<input class="tbs-naam" placeholder="bijv. Splitring zilver" value="${esc(t.naam || "")}">`) +
+             veld("Formaat <i>(niet verplicht)</i>", `<input class="tbs-afm" placeholder="bijv. 25 mm" value="${esc(t.afmeting || "")}">`);
+    default:
+      return veld("Naam", `<input class="tbs-naam" placeholder="bijv. Rubberen voetje" value="${esc(t.naam || "")}">`) +
+             veld("Afmeting <i>(niet verplicht)</i>", `<input class="tbs-afm" placeholder="bijv. 8 × 2 mm" value="${esc(t.afmeting || "")}">`);
+  }
+}
+function tbsUitRij(tr) {
+  const v = cls => { const e = $(cls, tr); return e ? e.value.trim() : ""; };
+  const model = v(".tbs-model") === ANDER_MODEL ? v(".tbs-model-eigen") : v(".tbs-model");
+  const cat = $(".tbs-cat", tr).value === NIEUWE_CAT ? ($(".tbs-cat", tr).dataset.vorige || "Overig") : $(".tbs-cat", tr).value;
+  const t = { id: tr.dataset.id, categorie: cat, naam: v(".tbs-naam"), afmeting: v(".tbs-afm"),
+              systeem: v(".tbs-systeem"), vorm: v(".tbs-vorm"), model,
+              prijs: num($(".tbs-prijs", tr).value), per: num($(".tbs-per", tr).value) || 1 };
+  Object.keys(t).forEach(k => { if (t[k] === "") delete t[k]; });
+  return t;
+}
+function tbsBijwerken(tr) {
+  const t = tbsUitRij(tr);
+  $(".tbs-stuk", tr).textContent = euro4(stukprijs(t));
+  $(".tbs-label", tr).textContent = tbLabel(t);
+}
+function tbsSpec(tr, t) {
+  const soort = tbSoort(t.categorie);
+  tr.dataset.soort = soort;
+  $(".tbs-spec", tr).innerHTML = tbsSpecHtml(soort, t);
+  const model = $(".tbs-model", tr);
+  if (model) model.addEventListener("change", () => {
+    $(".tbs-model-eigen", tr).classList.toggle("hidden", model.value !== ANDER_MODEL);
+    if (model.value === ANDER_MODEL) $(".tbs-model-eigen", tr).focus();
+  });
+  // maatsysteem of vorm veranderd: voorbeeld in het maatveld aanpassen
+  ["tbs-systeem", "tbs-vorm"].forEach(c => { const e = $("." + c, tr); if (e) e.addEventListener("change", () => {
+    const huidig = tbsUitRij(tr); tbsSpec(tr, huidig); tbsBijwerken(tr); }); });
+  $$(".tbs-spec input, .tbs-spec select", tr).forEach(i => i.addEventListener("input", () => tbsBijwerken(tr)));
 }
 function addTbsRow(t = {}) {
   const tr = document.createElement("tr");
   tr.dataset.id = t.id || ("t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   const cat = t.categorie || tbCats[0] || "Overig";
   if (!tbCats.includes(cat)) tbCats.push(cat);
-  tr.innerHTML = `<td><select class="tbs-cat">${catOpties(cat)}</select></td>
-    <td><input class="tbs-naam" placeholder="bijv. M3 bout galvanized" value="${esc(t.naam || "")}"></td>
-    <td><input class="tbs-afm" placeholder="bijv. M3 x 30 mm" value="${esc(t.afmeting || "")}"></td>
-    <td><input class="tbs-prijs" type="number" step="0.01" min="0" value="${esc(t.prijs ?? "")}"></td>
-    <td><select class="tbs-per">${[1, 10, 100, 1000].map(n => `<option value="${n}"${+(t.per || 1) === n ? " selected" : ""}>per ${n.toLocaleString("nl-NL")}</option>`).join("")}</select></td>
-    <td class="r tbs-stuk"></td>
+  tr.innerHTML = `<td><label class="tbs-veld">Categorie<select class="tbs-cat">${catOpties(cat)}</select></label></td>
+    <td class="tbs-spec"></td>
+    <td><label class="tbs-veld">Prijs (€)<input class="tbs-prijs" type="number" step="0.01" min="0" value="${esc(t.prijs ?? "")}"></label></td>
+    <td><label class="tbs-veld">Per<select class="tbs-per">${[1, 10, 100, 1000].map(n => `<option value="${n}"${+(t.per || 1) === n ? " selected" : ""}>per ${n.toLocaleString("nl-NL")}</option>`).join("")}</select></label></td>
+    <td class="tbs-uitkomst"><span class="tbs-label"></span><span class="tbs-stuk"></span></td>
     <td><button class="x" title="Verwijderen" type="button">✕</button></td>`;
   const catSel = $(".tbs-cat", tr);
   catSel.dataset.vorige = cat;
   catSel.addEventListener("change", () => {
-    if (catSel.value !== NIEUWE_CAT) { catSel.dataset.vorige = catSel.value; return; }
+    if (catSel.value !== NIEUWE_CAT) {
+      catSel.dataset.vorige = catSel.value;
+      tbsSpec(tr, { ...tbsUitRij(tr), categorie: catSel.value }); tbsBijwerken(tr); return;
+    }
     const naam = (prompt("Naam van de nieuwe categorie:") || "").trim();
     if (naam && !tbCats.includes(naam)) tbCats.push(naam);
     // alle keuzelijsten bijwerken, met behoud van ieders keuze
     $$("#tbs-table .tbs-cat").forEach(s => { const v = s === catSel ? (naam || s.dataset.vorige) : s.value; s.innerHTML = catOpties(v); s.dataset.vorige = v; });
+    tbsSpec(tr, { ...tbsUitRij(tr), categorie: catSel.value }); tbsBijwerken(tr);
   });
-  $$(".tbs-prijs, .tbs-per", tr).forEach(i => i.addEventListener("input", () => tbsPerStuk(tr)));
-  $(".tbs-per", tr).addEventListener("change", () => tbsPerStuk(tr));
+  tbsSpec(tr, t);
+  $$(".tbs-prijs, .tbs-per", tr).forEach(i => i.addEventListener("input", () => tbsBijwerken(tr)));
+  $(".tbs-per", tr).addEventListener("change", () => tbsBijwerken(tr));
   $(".x", tr).onclick = () => tr.parentNode.removeChild(tr);
   $("#tbs-table tbody").appendChild(tr);
-  tbsPerStuk(tr);
+  tbsBijwerken(tr);
   return tr;
 }
-$("#tbs-add").onclick = () => $(".tbs-naam", addTbsRow()).focus();
+$("#tbs-add").onclick = () => $(".tbs-cat", addTbsRow()).focus();
 function tbsLaden(s) {
-  tbCats = [...(s.toebehoren_categorieen || [])];
+  // oude categorie 'Bouten & moeren' is gesplitst in 'Bouten' en 'Moeren'
+  tbCats = (s.toebehoren_categorieen || STANDAARD_CATS).flatMap(c => c === "Bouten & moeren" ? ["Bouten", "Moeren"] : [c]);
   $("#tbs-table tbody").innerHTML = "";
-  (s.toebehoren || []).forEach(t => addTbsRow(t));
+  (s.toebehoren || []).forEach(t => addTbsRow(t.categorie === "Bouten & moeren"
+    ? { ...t, categorie: /moer/i.test(t.naam || "") ? "Moeren" : "Bouten" } : t));
   tbVulKeuzes();
 }
 function tbsUitTabel() {
-  const lijst = $$("#tbs-table tbody tr").map(tr => ({
-    id: tr.dataset.id, categorie: $(".tbs-cat", tr).value === NIEUWE_CAT ? "Overig" : $(".tbs-cat", tr).value,
-    naam: $(".tbs-naam", tr).value.trim(), afmeting: $(".tbs-afm", tr).value.trim(),
-    prijs: num($(".tbs-prijs", tr).value), per: num($(".tbs-per", tr).value) || 1,
-  })).filter(t => t.naam);
+  const lijst = $$("#tbs-table tbody tr").map(tbsUitRij)
+    .filter(t => t.model || t.afmeting || t.naam || tbSoort(t.categorie) === "ring");
   return { toebehoren: lijst, toebehoren_categorieen: [...new Set([...tbCats, ...lijst.map(t => t.categorie)])] };
 }
 
@@ -101,7 +195,7 @@ function tbOpties(gekozen) {
   const cats = [...new Set(lijst.map(t => t.categorie || "Overig"))];
   return `<option value="">– kies –</option>` + cats.map(c => `<optgroup label="${esc(c)}">` +
     lijst.filter(t => (t.categorie || "Overig") === c).map(t =>
-      `<option value="${esc(t.id)}"${t.id === gekozen ? " selected" : ""}>${esc(t.naam)}${t.afmeting ? " · " + esc(t.afmeting) : ""} (${euro4(stukprijs(t))}/st)</option>`).join("") +
+      `<option value="${esc(t.id)}"${t.id === gekozen ? " selected" : ""}>${esc(tbLabel(t))} (${euro4(stukprijs(t))}/st)</option>`).join("") +
     `</optgroup>`).join("");
 }
 function tbKosten(tr) {
@@ -138,7 +232,7 @@ function tbUitCalc() {
   return $$("#tb-table tbody tr").map(tr => {
     const id = $(".tb-keuze", tr).value, t = (state.settings?.toebehoren || []).find(x => x.id === id);
     return { id, aantal: num($(".tb-aantal", tr).value),
-             naam: t ? [t.naam, t.afmeting].filter(Boolean).join(" · ") : tr.dataset.naam,
+             naam: t ? tbLabel(t) : tr.dataset.naam,
              prijs_stuk: t ? stukprijs(t) : (+tr.dataset.prijsStuk || 0) };
   }).filter(r => r.id);
 }

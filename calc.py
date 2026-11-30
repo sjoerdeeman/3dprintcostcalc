@@ -95,7 +95,7 @@ class Settings:
     # 'prijs' geldt voor 'per' stuks (1, 10, 100 of 1000)
     toebehoren: list = field(default_factory=list)
     toebehoren_categorieen: list = field(default_factory=lambda: [
-        "Magneten", "Sleutelhangerringen", "Lagers", "Draadinserts", "Bouten & moeren", "Overig"])
+        "Magneten", "Sleutelhangerringen", "Lagers", "Draadinserts", "Bouten", "Moeren", "Overig"])
     # Filamentprijzen per merk en soort: [{merk, type, prijs (€/kg)}]; leeg = filament_prijzen
     filament_prijslijst: list = field(default_factory=list)
     standaard_filament_prijs: float = 23.0
@@ -157,6 +157,23 @@ class Settings:
         """Prijs van één stuk toebehoren: prijs / per (bijv. € 5,99 per 1000 = € 0,00599)."""
         per = float(t.get("per") or 1)
         return float(t.get("prijs") or 0) / (per if per > 0 else 1)
+
+    @staticmethod
+    def toebehoor_label(t):
+        """Naam uit categorie + velden, gelijk aan tbLabel() in app.js."""
+        c = (t.get("categorie") or "").lower()
+        maat = (t.get("afmeting") or "").strip()
+        inch = " (inch)" if t.get("systeem") == "inch" else ""
+        if "lager" in c:
+            return f"Lager {t.get('model') or '?'}"
+        for sleutel, woord in (("insert", "Draadinsert"), ("moer", "Moer"), ("bout", "Bout")):
+            if sleutel in c:
+                return f"{woord} {maat}{inch}".strip()
+        if "magne" in c:
+            return " ".join(f"Magneet {(t.get('vorm') or '').lower()} {maat}".split())
+        if "sleutelhanger" in c:
+            return " ".join(x for x in (t.get("naam") or "Sleutelhangerring", maat) if x)
+        return " · ".join(x for x in (t.get("naam") or t.get("categorie") or "Toebehoren", maat) if x)
 
     def toebehoor(self, tid):
         return next((t for t in (self.toebehoren or []) if t.get("id") == tid), None)
@@ -240,7 +257,7 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
         if aantal <= 0 or (t is None and not regel.get("prijs_stuk")):
             continue
         stuk = s.stukprijs(t) if t else float(regel.get("prijs_stuk") or 0)
-        naam = " · ".join(x for x in ((t or regel).get("naam"), (t or {}).get("afmeting")) if x)
+        naam = s.toebehoor_label(t) if t else (regel.get("naam") or "Toebehoren")
         r.toebehoren_regels.append({"naam": naam, "aantal": aantal, "prijs_stuk": stuk, "kosten": stuk * aantal})
         r.toebehoren_per_stuk += stuk * aantal
 
