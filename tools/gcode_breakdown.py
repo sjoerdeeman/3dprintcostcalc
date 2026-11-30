@@ -129,6 +129,25 @@ def main():
         print(f"   slot {'-' if t is None else t + 1}: {n / 1000:.2f} m = {g(t, n):.2f} g")
     print("Dichtheid:", dens, " diameter:", diam)
 
+    # Zelfde telling als bambu_export.py (staat in dezelfde map), naast 'Slicing Result' leggen
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import bambu_export as be
+        h, c, e, o = be.parse_gcode(path)
+        rec = be.build_record(path, h, c, e, o)
+        print("\nZoals de site het telt (vergelijk met 'Slicing Result' in Bambu Studio):")
+        print(f"   {'filament':>8} {'Model':>8} {'Purged':>8} {'Tower':>8} {'Total':>8}")
+        tot = [0.0] * 4
+        for slot, v in rec.get("verbruik_per_filament", {}).items():
+            vals = [v["model"], v["purged"], v["tower"], v["totaal"]]
+            tot = [a + b for a, b in zip(tot, vals)]
+            print(f"   {slot:>8} " + " ".join(f"{x:7.2f}g" for x in vals))
+        print(f"   {'Total':>8} " + " ".join(f"{x:7.2f}g" for x in tot))
+        for ob in rec.get("objecten", []):
+            print(f"   object: {ob['naam']}  {ob['gram']} g")
+    except Exception as ex:
+        print("\n(bambu_export.py niet gevonden of fout:", ex, ")")
+
 
 if __name__ == "__main__":
     main()

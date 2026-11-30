@@ -97,9 +97,15 @@ def parse_gcode(path):
     re_kv_eq = re.compile(r"^;\s*([^=]+?)\s*=\s*(.*)$")
     re_tool = re.compile(r"^T(\d+)\s*(?:;.*)?$")
     re_e = re.compile(r"\bE(-?\d*\.?\d+)")
+    re_xy = re.compile(r"\b[XYIJ]-?\d")
+    # Telling zoals Bambu Studio ('Slicing Result'): alleen echte printbewegingen (X/Y + E),
+    # geen losse retract/unretract/doorspoel-bewegingen. Model per object, Prime tower apart;
+    # 'Purged' = header-totaal - model - tower.
+    tower_mm = {}             # tool -> mm in Prime tower
 
     # Per object bijhouden (verschillende manieren waarop slicers objecten markeren)
     obj = None                                   # huidig object-id of -naam
+    last_obj = None                              # laatst geprinte object
     per_obj = {}                                 # obj -> {tool: mm}
     obj_names = {}                               # obj -> naam (als de G-code die geeft)
     markers = []                                 # voorbeelden voor controle
@@ -141,6 +147,7 @@ def parse_gcode(path):
                             obj_names.setdefault(obj, mo.group(1))
                         else:
                             obj = mo.group(1)
+                        last_obj = obj
                         started = True
                         break
                 if not started and re_obj_stop.search(line):
@@ -210,6 +217,14 @@ def parse_gcode(path):
                     delta = e if relative_e else e - last_e
                     if not relative_e:
                         last_e = e
+                    if delta > 0 and tool is not None and feature != "custom" \
+                            and re_xy.search(line.split(";")[0]):
+                        if feature and "tower" in feature:
+                            tower_mm[tool] = tower_mm.get(tool, 0.0) + delta
+                        else:
+                            key = obj or last_obj or "_model"
+                            d = per_obj.setdefault(key, {})
+                            d[tool] = d.get(tool, 0.0) + delta
                     if tool is not None and delta < 0:
                         retracted[tool] = retracted.get(tool, 0.0) - delta
                         continue
@@ -221,11 +236,8 @@ def parse_gcode(path):
                         continue
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
-                        key = obj if obj is not None else "_overig"
-                        d = per_obj.setdefault(key, {})
-                        d[tool] = d.get(tool, 0.0) + delta
 
-    objects = {"per_obj": per_obj, "names": obj_names, "markers": markers,
+    objects = {"per_obj": per_obj, "tower": tower_mm, "names": obj_names, "markers": markers,
                "names_from_files": names_from_neighbours(path)}
     return header, config, extruded_mm, objects
 
@@ -475,62 +487,61 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
 
     total_g = to_float(h("total filament weight [g]")) if len(hdr_g) <= 1 else round(sum(hdr_g.values()), 2)
 
-    # Zelf berekend verbruik gelijktrekken met wat Bambu Studio rapporteert: per filament als
-    # de slicer dat geeft, anders met het totaal uit de header. Kleine verschillen (dichtheid,
-    # afronding, macro's) verdwijnen zo; de verdeling over object/afval blijft hetzelfde.
-    def raw_g(i, mm):
+    def raw_g(i, mm):                     # mm filament -> gram, met dichtheid uit het profiel
         return (mm / 10.0) * math.pi * ((at(diameters, i) or 1.75) / 20.0) ** 2 * (at(densities, i) or 1.24)
 
-    schaal = {}
-    eigen = {i: raw_g(i, mm) for i, mm in extruded_mm.items() if mm > 0}
-    for i, g in eigen.items():
-        if at(used_g, i):
-            schaal[i] = at(used_g, i) / g
-    zonder = [i for i in eigen if i not in schaal]
-    if zonder and total_g:
-        rest = total_g - sum(at(used_g, i) or 0 for i in schaal)
-        eigen_rest = sum(eigen[i] for i in zonder)
-        if rest > 0 and eigen_rest > 0:
-            for i in zonder:
-                schaal[i] = rest / eigen_rest
-    schaal = {i: f for i, f in schaal.items() if 0.5 <= f <= 1.5}      # onzinnige factor: niet
-    for f in filaments:
-        if f["bron_verbruik"] != "slicer" and f["gram"] is not None and (f["slot"] - 1) in schaal:
-            f["gram"] = round(f["gram"] * schaal[f["slot"] - 1], 2)
     if total_g is None and filaments:
         total_g = round(sum(f["gram"] or 0 for f in filaments), 2)
 
     total_len = to_float(h("total filament length [mm]")) if len(hdr_mm) <= 1 else sum(hdr_mm.values())
 
-    # ---- verbruik per object
-    def mm_to_g(i, mm):
-        return raw_g(i, mm) * schaal.get(i, 1.0)
-
+    # ---- verbruik per object, zoals Bambu Studio het toont (Model / Purged / Tower)
     fil_by_slot = {f["slot"] - 1: f for f in filaments}
-    objecten, overig = [], []
+
+    def row(i, g, **extra):
+        f = fil_by_slot.get(i, {})
+        return {"slot": i + 1, "type": f.get("type"), "kleur": f.get("kleur"),
+                "profiel": f.get("profiel"), "gram": round(g, 2), **extra}
+
+    objecten, overig, verbruik = [], [], {}
     if objects and objects.get("per_obj"):
+        per_obj = {k: dict(v) for k, v in objects["per_obj"].items()}
+        losse = per_obj.pop("_model", {})              # model vóór het eerste object (bijv. skirt)
+        if per_obj and losse:
+            eerste = max(per_obj, key=lambda k: sum(per_obj[k].values()))
+            for i, mm in losse.items():
+                per_obj[eerste][i] = per_obj[eerste].get(i, 0.0) + mm
         names = {**objects.get("names_from_files", {}), **objects.get("names", {})}
-        for key, tools in objects["per_obj"].items():
+        model_g = {}
+        for key, tools in per_obj.items():
             rows = []
             for i, mm in sorted(tools.items()):
-                g = mm_to_g(i, mm)
-                if g < 0.005:
-                    continue
-                f = fil_by_slot.get(i, {})
-                rows.append({"slot": i + 1, "type": f.get("type"), "kleur": f.get("kleur"),
-                             "profiel": f.get("profiel"), "gram": round(g, 2)})
+                g = raw_g(i, mm)
+                model_g[i] = model_g.get(i, 0.0) + g
+                if g >= 0.005:
+                    rows.append(row(i, g))
             if not rows:
                 continue
-            if key == "_overig":
-                overig = rows
-            else:
-                naam = names.get(str(key)) or f"Object {key}"
-                for ext in (".stl", ".3mf", ".obj", ".step", ".stp"):
-                    if naam.lower().endswith(ext):
-                        naam = naam[: -len(ext)]
-                objecten.append({"id": str(key), "naam": naam, "filamenten": rows,
-                                 "gram": round(sum(r["gram"] for r in rows), 2)})
+            naam = names.get(str(key)) or f"Object {key}"
+            for ext in (".stl", ".3mf", ".obj", ".step", ".stp"):
+                if naam.lower().endswith(ext):
+                    naam = naam[: -len(ext)]
+            objecten.append({"id": str(key), "naam": naam, "filamenten": rows,
+                             "gram": round(sum(r["gram"] for r in rows), 2)})
         objecten.sort(key=lambda o: -o["gram"])
+
+        # Afval per filament: tower uit de G-code, purged = totaal - model - tower
+        tower = {i: raw_g(i, mm) for i, mm in (objects.get("tower") or {}).items()}
+        for i in sorted(set(fil_by_slot) | set(model_g) | set(tower)):
+            tot = fil_by_slot.get(i, {}).get("gram")
+            if tot is None:
+                tot = raw_g(i, extruded_mm.get(i, 0.0))
+            m, t = model_g.get(i, 0.0), tower.get(i, 0.0)
+            purge = max(0.0, tot - m - t)
+            verbruik[str(i + 1)] = {"model": round(m, 2), "purged": round(purge, 2),
+                                    "tower": round(t, 2), "totaal": round(tot, 2)}
+            if purge + t >= 0.005:
+                overig.append(row(i, purge + t, purged=round(purge, 2), tower=round(t, 2)))
 
     return {
         "geexporteerd_op": datetime.now().isoformat(timespec="seconds"),
@@ -546,7 +557,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "printtijd_totaal": total_time_txt,
         "lagen": int(h("total layer number")) if (h("total layer number") or "").isdigit() else None,
         "totaal_gram": total_g,
-        "schaalfactor": {str(i + 1): round(f, 3) for i, f in schaal.items()},   # ter controle
+        "verbruik_per_filament": verbruik,     # zoals Bambu: model / purged / tower / totaal
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,

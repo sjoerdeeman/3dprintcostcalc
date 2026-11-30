@@ -325,6 +325,13 @@ async function applySlice(useSliceName) {
   state.productId = null;
   return j;
 }
+// "Purged 1,11 g · Tower 1,15 g" (zelfde namen als 'Slicing Result' in Bambu Studio)
+function afvalLabel(afval) {
+  const som = k => Math.round(afval.reduce((a, r) => a + (r[k] || 0), 0) * 100) / 100;
+  if (!afval.some(r => "purged" in r)) return "purge, prime tower";   // oudere slices
+  const g = v => String(v).replace(".", ",") + " g";
+  return `Purged ${g(som("purged"))} · Tower ${g(som("tower"))}`;
+}
 function renderObjecten(objs, afval) {
   sliceObjecten = objs || [];
   // Geen namen ("Object 306")? Dan de tip opvallend maken: Ctrl+S in Bambu Studio vult ze aan.
@@ -339,7 +346,7 @@ function renderObjecten(objs, afval) {
       <td>${esc(o.naam)}</td>
       <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
       <td class="r">${String(o.gram).replace(".", ",")} g</td></tr>`).join("") +
-    ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: purge, prime tower, prime line</td>
+    ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: ${afvalLabel(afval)}</td>
       <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
       <td class="r">${String(Math.round(afval.reduce((a, r) => a + (r.gram || 0), 0) * 100) / 100).replace(".", ",")} g</td></tr>` : "");
   $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
