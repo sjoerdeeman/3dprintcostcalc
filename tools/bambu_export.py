@@ -87,6 +87,8 @@ def parse_gcode(path):
 
     # Voor eigen berekening van verbruik per filament (fallback)
     extruded_mm = {}          # tool -> mm filament
+    retracted = {}            # tool -> mm teruggetrokken (wordt bij de volgende extrusie terug-
+                              # geduwd; dat is geen nieuw verbruik)
     tool = None
     relative_e = True         # Bambu gebruikt standaard M83 (relatief)
     last_e = 0.0
@@ -200,6 +202,13 @@ def parse_gcode(path):
                     delta = e if relative_e else e - last_e
                     if not relative_e:
                         last_e = e
+                    if tool is not None and delta < 0:
+                        retracted[tool] = retracted.get(tool, 0.0) - delta
+                        continue
+                    if tool is not None and delta > 0 and retracted.get(tool):
+                        terug = min(retracted[tool], delta)      # unretract: niet meetellen
+                        retracted[tool] -= terug
+                        delta -= terug
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
                         key = obj if obj is not None else "_overig"
@@ -441,6 +450,29 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         })
 
     total_g = to_float(h("total filament weight [g]"))
+
+    # Zelf berekend verbruik gelijktrekken met wat Bambu Studio rapporteert: per filament als
+    # de slicer dat geeft, anders met het totaal uit de header. Kleine verschillen (dichtheid,
+    # afronding, macro's) verdwijnen zo; de verdeling over object/afval blijft hetzelfde.
+    def raw_g(i, mm):
+        return (mm / 10.0) * math.pi * ((at(diameters, i) or 1.75) / 20.0) ** 2 * (at(densities, i) or 1.24)
+
+    schaal = {}
+    eigen = {i: raw_g(i, mm) for i, mm in extruded_mm.items() if mm > 0}
+    for i, g in eigen.items():
+        if at(used_g, i):
+            schaal[i] = at(used_g, i) / g
+    zonder = [i for i in eigen if i not in schaal]
+    if zonder and total_g:
+        rest = total_g - sum(at(used_g, i) or 0 for i in schaal)
+        eigen_rest = sum(eigen[i] for i in zonder)
+        if rest > 0 and eigen_rest > 0:
+            for i in zonder:
+                schaal[i] = rest / eigen_rest
+    schaal = {i: f for i, f in schaal.items() if 0.5 <= f <= 1.5}      # onzinnige factor: niet
+    for f in filaments:
+        if f["bron_verbruik"] != "slicer" and f["gram"] is not None and (f["slot"] - 1) in schaal:
+            f["gram"] = round(f["gram"] * schaal[f["slot"] - 1], 2)
     if total_g is None and filaments:
         total_g = round(sum(f["gram"] or 0 for f in filaments), 2)
 
@@ -448,9 +480,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
 
     # ---- verbruik per object
     def mm_to_g(i, mm):
-        dens = at(densities, i) or 1.24
-        diam = at(diameters, i) or 1.75
-        return (mm / 10.0) * math.pi * (diam / 20.0) ** 2 * dens
+        return raw_g(i, mm) * schaal.get(i, 1.0)
 
     fil_by_slot = {f["slot"] - 1: f for f in filaments}
     objecten, overig = [], []
@@ -492,6 +522,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "printtijd_totaal": total_time_txt,
         "lagen": int(h("total layer number")) if (h("total layer number") or "").isdigit() else None,
         "totaal_gram": total_g,
+        "schaalfactor": {str(i + 1): round(f, 3) for i, f in schaal.items()},   # ter controle
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,
