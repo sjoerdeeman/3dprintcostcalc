@@ -268,14 +268,26 @@ $("#to-doc").onclick = async () => {
 };
 
 // ---------------------------------------------------------------------- slices
+// "30-11 01:34 – Cosmic rune magneet 40mm2 – 0.20mm Standard – 00:23:31 – 6,35 g"
+function sliceLabel(s) {
+  const d = new Date(s.geexporteerd_op || s.ontvangen || ""), p = n => String(n).padStart(2, "0");
+  let datum = "";
+  if (!isNaN(d)) {
+    datum = `${p(d.getDate())}-${p(d.getMonth() + 1)}`;
+    if (d.getFullYear() !== new Date().getFullYear()) datum += `-${String(d.getFullYear()).slice(2)}`;
+    datum += ` ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  const profiel = (s.process_profiel || "").replace(/\s*exportlog\b/ig, "").trim();
+  const secs = s.printtijd_totaal_s || s.printtijd_model_s;
+  const delen = [datum, s.project || "onbekend", profiel,
+                 secs ? minNaarDuur(secs / 60) : "", s.totaal_gram ? gram2(s.totaal_gram) : ""];
+  return delen.filter(Boolean).join(" – ") + ((s.keer_gesliced || 1) > 1 ? ` (${s.keer_gesliced}×)` : "");
+}
 async function loadSlices(keep = true) {
   const sel = $("#slice-select"), prev = sel.value;
   state.slices = await api("GET", "/api/slices");
   sel.innerHTML = state.slices.length ? state.slices.map(s => {
-    const label = `${(s.geexporteerd_op || s.ontvangen || "").replace("T", " ").slice(0, 16)} – ${s.project || "onbekend"} – ${s.process_profiel || ""}`;
-    const extra = (s.totaal_gram ? ` [${s.printtijd_totaal || ""}, ${s.totaal_gram} g]` : "") +
-                  ((s.keer_gesliced || 1) > 1 ? ` (${s.keer_gesliced}×)` : "");
-    return `<option value="${s.id}">${esc(label + extra)}</option>`;
+    return `<option value="${s.id}">${esc(sliceLabel(s))}</option>`;
   }).join("") : `<option value="">(nog geen slices ontvangen)</option>`;
   if (keep && prev && state.slices.some(s => String(s.id) === prev)) sel.value = prev;
 }
