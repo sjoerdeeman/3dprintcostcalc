@@ -127,6 +127,7 @@ def get_settings():
     s = store.settings()
     return jsonify(settings=asdict(s), bedrijf=store.bedrijf(), app=store.app(),
                    printers=s.alle_printers(), standaard_printer=s.printer().get("id"),
+                   prijslijst=s.prijslijst(),
                    afschrijving_per_min=s.afschrijving_per_min, version=VERSION)
 
 

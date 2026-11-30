@@ -193,11 +193,15 @@ async function loadSettings() {
     $("#a-" + k).value = j.app[k];
   $$("[data-b]").forEach(i => i.value = j.bedrijf[i.dataset.b] || "");
   const fp = $("#filprice-table tbody"); fp.innerHTML = "";
-  Object.entries(s.filament_prijzen).forEach(([n, p]) => addPairRow(fp, n, p));
+  j.prijslijst.forEach(r => addPrijsRow(fp, r.merk, r.type, r.prijs));
+  // merken: bekende filamentmerken + wat je al gebruikt
+  const merken = new Set(["Bambu Lab", "Polymaker", "Prusament", "eSun", "Elegoo", "Sunlu", "Jayo", "Creality",
+                          "Overture", "Extrudr", "Fiberlogy", "Kingroon", "Anycubic", ...j.prijslijst.map(r => r.merk).filter(Boolean)]);
+  $("#merk-namen").innerHTML = [...merken].sort().map(m => `<option value="${esc(m)}">`).join("");
   renderKleurTable();
   const st = $("#staffel-table tbody"); st.innerHTML = "";
   s.foutmarge_staffel.forEach(([g, p]) => addPairRow(st, g, p, "number"));
-  $("#fil-names").innerHTML = Object.keys(s.filament_prijzen).map(n => `<option value="${esc(n)}">`).join("");
+  $("#fil-names").innerHTML = [...new Set(j.prijslijst.map(r => r.type))].map(n => `<option value="${esc(n)}">`).join("");
   const lp = $("#logo-preview");
   if (j.bedrijf.logo) { lp.src = "/logo?t=" + Date.now(); lp.classList.remove("hidden"); } else lp.classList.add("hidden");
 }
@@ -232,7 +236,17 @@ function addPairRow(tbody, a = "", b = "", typeA = "text") {
   $(".x", tr).onclick = () => tr.remove();
   tbody.appendChild(tr);
 }
-$("#filprice-add").onclick = () => addPairRow($("#filprice-table tbody"));
+function addPrijsRow(tbody, merk = "", type = "", prijs = "") {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input class="fp-merk" list="merk-namen" placeholder="elk merk" value="${esc(merk)}"></td>
+                  <td><input class="fp-type" list="fil-names" value="${esc(type)}"></td>
+                  <td><input class="fp-prijs" type="number" step="0.01" value="${esc(prijs)}"></td>
+                  <td><button class="x" title="Verwijderen">✕</button></td>`;
+  $(".x", tr).onclick = () => tr.parentNode.removeChild(tr);
+  tbody.appendChild(tr);
+  return tr;
+}
+$("#filprice-add").onclick = () => $(".fp-merk", addPrijsRow($("#filprice-table tbody"))).focus();
 $("#staffel-add").onclick = () => addPairRow($("#staffel-table tbody"), "", "", "number");
 
 $("#settings-save").onclick = async () => {
@@ -242,11 +256,11 @@ $("#settings-save").onclick = async () => {
   s.printers = printersUitBlokken();
   const std = $$("#printer-blokken .printer-blok").find(b => $(".pb-std input", b).checked);
   s.standaard_printer = std ? std.dataset.id : (s.printers[0] || {}).id || "";
-  s.filament_prijzen = {};
-  $$("#filprice-table tbody tr").forEach(tr => {
-    const [n, p] = $$("input", tr).map(i => i.value);
-    if (n.trim()) s.filament_prijzen[n.trim()] = num(p);
-  });
+  s.filament_prijslijst = $$("#filprice-table tbody tr").map(tr => ({
+    merk: $(".fp-merk", tr).value.trim(), type: $(".fp-type", tr).value.trim(), prijs: num($(".fp-prijs", tr).value),
+  })).filter(r => r.type);
+  s.filament_prijzen = {};                               // oude vorm (alleen soort), voor terugval
+  s.filament_prijslijst.forEach(r => { if (!(r.type in s.filament_prijzen)) s.filament_prijzen[r.type] = r.prijs; });
   s.foutmarge_staffel = $$("#staffel-table tbody tr").map(tr => $$("input", tr).map(i => num(i.value)))
     .filter(([g]) => g > 0).sort((a, b) => a[0] - b[0]);
   if (!s.foutmarge_staffel.length) s.foutmarge_staffel = [[999999, 0]];

@@ -88,6 +88,8 @@ class Settings:
         "PLA Basic": 23.0, "PLA Matte": 23.0, "PLA Glow": 28.0,
         "PLA Silk+": 26.0, "PLA Translucent": 25.5, "PETG Translucent": 23.0,
     })
+    # Filamentprijzen per merk en soort: [{merk, type, prijs (€/kg)}]; leeg = filament_prijzen
+    filament_prijslijst: list = field(default_factory=list)
     standaard_filament_prijs: float = 23.0
     kleur_namen: dict = field(default_factory=dict)   # "#757575" -> "Ash Grey"
     btw_pct: float = 0.0
@@ -120,11 +122,26 @@ class Settings:
     def afschrijving_per_min(self):                       # van de standaardprinter
         return self.afschrijving_van(self.printer())
 
-    def prijs_per_gram(self, filament_type):
-        key = (filament_type or "").strip().lower()
-        for name, price in self.filament_prijzen.items():
-            if name.strip().lower() == key:
-                return price / 1000.0, True
+    def prijslijst(self):
+        """Filamentprijzen als [{merk, type, prijs}]. Zonder lijst: de oude prijzen (alleen
+        soort) worden Bambu Lab-prijzen, want dat zijn de standaardnamen van Bambu Studio."""
+        lijst = [r for r in (self.filament_prijslijst or []) if isinstance(r, dict) and (r.get("type") or "").strip()]
+        if lijst:
+            return lijst
+        return [{"merk": "Bambu Lab", "type": n, "prijs": p} for n, p in self.filament_prijzen.items()]
+
+    def prijs_per_gram(self, filament_type, merk=""):
+        """Prijs per gram: eerst merk + soort, dan dezelfde soort zonder merk, dan de soort
+        van een ander merk; anders de prijs voor onbekend filament."""
+        t, m = (filament_type or "").strip().lower(), (merk or "").strip().lower()
+        lijst = self.prijslijst()
+        rij = lambda r: ((r.get("type") or "").strip().lower(), (r.get("merk") or "").strip().lower())
+        for zoek in (lambda rt, rm: rt == t and rm == m and m,
+                     lambda rt, rm: rt == t and not rm,
+                     lambda rt, rm: rt == t):
+            for r in lijst:
+                if zoek(*rij(r)):
+                    return float(r.get("prijs") or 0) / 1000.0, True
         return self.standaard_filament_prijs / 1000.0, False
 
     def foutmarge_voor(self, gram):
@@ -173,7 +190,7 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
     r.stroom_kwh = (inp.print_min / 60.0) * (float(p.get("watt") or 0) / 1000.0)
 
     for f in inp.filaments:
-        ppg, known = s.prijs_per_gram(f.type)
+        ppg, known = s.prijs_per_gram(f.type, f.merk)
         if not known and f.gram > 0:
             r.onbekende_filamenten.append(f.type)
         if f.afval:

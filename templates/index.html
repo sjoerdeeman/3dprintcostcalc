@@ -310,9 +310,11 @@
     <div class="col">
       <div class="card">
         <h2>Filamentprijzen</h2>
-        <p class="hint">Naam zoals in Bambu Studio, zonder "Bambu" en zonder "@...". Bijv. <i>PLA Matte</i>.</p>
+        <p class="hint">Merk zoals in je filamentprofiel (bijv. <i>Bambu Lab</i>), soort zoals in Bambu Studio zonder merk
+          en zonder "@...", bijv. <i>PLA Matte</i>. Laat het merk leeg voor een prijs die voor elk merk geldt.</p>
+        <datalist id="merk-namen"></datalist>
         <table class="edit" id="filprice-table">
-          <thead><tr><th>Filament</th><th style="width:130px">€ per kg</th><th style="width:36px"></th></tr></thead>
+          <thead><tr><th style="width:30%">Merk</th><th>Filament</th><th style="width:110px">€ per kg</th><th style="width:36px"></th></tr></thead>
           <tbody></tbody>
         </table>
         <button id="filprice-add" class="ghost">+ Filament</button>
