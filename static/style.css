@@ -116,6 +116,14 @@ label.zelf-invullen .veld-melding { display: block; color: var(--warn); }
 .tbs-stuk { color: var(--muted); white-space: nowrap; }
 .tbs-stuk::before { content: "per stuk "; }
 
+/* account */
+#profiel-keuze { max-width: 190px; background: #343a42; color: #fff; border-color: #4a525c; padding: 5px 8px; font-size: 13px; }
+a.btn-link { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; padding: 7px 14px; border-radius: 6px; }
+a.hdr-link-donker { color: var(--accent); font-size: 13px; }
+.tfa-qr svg { width: 200px; height: 200px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+#profiel-table input { width: 100%; }
+details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
+
 /* ====================================================================== mobiel */
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 #install-btn { background: var(--accent); border-color: var(--accent); padding: 5px 12px; font-size: 13px; }
@@ -131,6 +139,7 @@ html.standalone header h1 a.home-link { pointer-events: none; }
   header nav::-webkit-scrollbar { display: none; }
   header nav button { padding: 8px 12px; flex: 0 0 auto; }
   .version { display: none; }
+  #profiel-keuze { order: 2; max-width: 46vw; }
   main { padding: 10px; }
   .cols { align-items: stretch; }
   .col { width: 100%; }

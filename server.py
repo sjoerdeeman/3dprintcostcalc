@@ -12,16 +12,49 @@ from dataclasses import asdict, fields
 from datetime import date, timedelta
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from urllib.parse import quote
 
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session
+
+import auth
 import calc
 from calc import CalcInput, Settings
-from storage import DATA_DIR, Store, document_totalen
+from storage import DATA_DIR, Database, Store, document_totalen, nu
 
 app = Flask(__name__)
-store = Store()
-store.dedupe_slices()
+
+
+def _geheime_sleutel():
+    """SECRET_KEY uit de omgeving, anders één keer gemaakt en bewaard in DATA_DIR."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    f = DATA_DIR / "secret_key"
+    if not f.is_file():
+        import secrets
+        f.write_text(secrets.token_hex(32))
+        f.chmod(0o600)
+    return f.read_text().strip()
+
+
+app.secret_key = _geheime_sleutel()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "") == "1",
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30))
+DB = Database()
+for _p in DB.db.execute("SELECT id FROM profiles").fetchall():
+    Store(DB, _p["id"]).dedupe_slices()
 LOCK = threading.Lock()          # SQLite: één schrijver tegelijk
+
+
+class _ProfielStore:
+    """'store' is altijd de opslag van het profiel van dit verzoek (g.pid)."""
+    def __getattr__(self, naam):
+        if not getattr(g, "pid", None):
+            abort(401)
+        return getattr(Store(DB, g.pid), naam)
+
+
+store = _ProfielStore()
 VERSION = os.environ.get("APP_VERSION", "dev")
 
 
@@ -135,6 +168,7 @@ def get_settings():
 def save_settings():
     d = body()
     with LOCK:
+        logboek("instellingen opgeslagen", ", ".join(k for k in ("settings", "bedrijf", "app") if k in d))
         if "settings" in d:
             s = Settings()
             for f in fields(Settings):
@@ -160,9 +194,9 @@ def upload_logo():
     ext = Path(f.filename).suffix.lower()
     if ext not in (".png", ".jpg", ".jpeg", ".svg", ".webp"):
         return jsonify(error="Alleen png, jpg, svg of webp."), 400
-    name = "logo" + ext
+    name = f"logo_p{g.pid}{ext}"
     with LOCK:
-        for old in DATA_DIR.glob("logo.*"):
+        for old in DATA_DIR.glob(f"logo_p{g.pid}.*"):
             old.unlink()
         f.save(DATA_DIR / name)
         b = store.bedrijf()
@@ -174,7 +208,7 @@ def upload_logo():
 @app.delete("/api/logo")
 def delete_logo():
     with LOCK:
-        for old in DATA_DIR.glob("logo.*"):
+        for old in DATA_DIR.glob(f"logo_p{g.pid}.*"):
             old.unlink()
         b = store.bedrijf()
         b["logo"] = ""
@@ -215,6 +249,7 @@ def add_slice():
         return jsonify(error="Geen geldige slice-gegevens"), 400
     with LOCK:
         sid = store.add_slice(d)
+    logboek("slice ontvangen", f"{d.get('project') or ''} · {d.get('totaal_gram') or ''} g")
     return jsonify(ok=True, id=sid)
 
 
@@ -300,6 +335,7 @@ def save_product():
     data = {k: d.get(k) for k in ("input", "aantal", "winst_pct", "vaste_prijs", "prijs_bron")}
     with LOCK:
         pid = store.save_product(naam, data, d.get("id"))
+    logboek("product opgeslagen", naam)
     return jsonify(ok=True, id=pid)
 
 
@@ -334,6 +370,7 @@ def save_document():
         return jsonify(error="Soort of nummer ontbreekt"), 400
     with LOCK:
         did = store.save_document(d)
+    logboek("document opgeslagen", f"{d.get('soort')} {d.get('nummer')}")
     return jsonify(ok=True, id=did)
 
 
@@ -354,6 +391,416 @@ def convert_document(did):
 def delete_document(did):
     with LOCK:
         store.delete_document(did)
+    return jsonify(ok=True)
+
+
+
+# ====================================================================== accounts & inloggen
+#
+# Sessie: user_id + profile_id. 2FA: na het wachtwoord eerst 'half ingelogd' (pending_2fa).
+# Script: Authorization: Bearer <sleutel van het profiel>.
+
+PUBLIEK = {"/", "/download", "/download/bambu_export.py", "/api/script", "/sw.js", "/favicon.ico",
+           "/login", "/registreren"}
+SCRIPT_API = {("POST", "/api/slices"), ("POST", "/api/slices/namen")}
+login_rem, code_rem = auth.Rem(5, 15), auth.Rem(10, 15)
+
+
+def ingelogde_user():
+    uid = session.get("uid")
+    if not uid or session.get("pending_2fa"):
+        return None
+    u = DB.user(uid)
+    if not u or not u["verified"]:
+        return None
+    return u
+
+
+def is_admin(u):
+    """Alleen het account met het e-mailadres uit ADMIN_EMAIL is beheerder."""
+    return bool(u) and bool(auth.ADMIN_EMAIL) and u["email"].lower() == auth.ADMIN_EMAIL
+
+
+def kies_profiel(u):
+    """Actief profiel van de gebruiker; maakt er een als hij er nog geen heeft."""
+    profielen = DB.profielen(u["id"])
+    if not profielen:
+        DB.maak_profiel(u["id"], "Mijn printkosten")
+        profielen = DB.profielen(u["id"])
+    pid = session.get("pid") or u.get("profiel_actief")
+    if not any(p["id"] == pid for p in profielen):
+        pid = profielen[0]["id"]
+    session["pid"] = pid
+    return pid
+
+
+def logboek(actie, detail=""):
+    DB.log(actie, getattr(g, "uid", None), getattr(g, "pid", None), detail)
+
+
+@app.before_request
+def bewaking():
+    pad = request.path
+    if pad.startswith("/static/") or pad in PUBLIEK or pad.startswith("/api/auth/"):
+        return None
+    # Bambu-script: sleutel van het profiel
+    if (request.method, pad) in SCRIPT_API:
+        sleutel = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        p = DB.profiel_van_sleutel(sleutel)
+        if not p:
+            return jsonify(error="Geen of ongeldige sleutel. Download api_key.txt via de downloadpagina."), 401
+        g.uid, g.pid = p["user_id"], p["id"]
+        return None
+    u = ingelogde_user()
+    if not u:
+        if pad.startswith("/api/"):
+            return jsonify(error="Niet ingelogd", login=True), 401
+        return redirect("/login?terug=" + quote(request.full_path.rstrip("?")))
+    g.uid, g.user = u["id"], u
+    g.pid = kies_profiel(u)
+    # CSRF: wijzigingen via de API alleen vanuit de eigen pagina's (eigen header)
+    if pad.startswith("/api/") and request.method not in ("GET", "HEAD") and request.headers.get("X-PK") != "1":
+        return jsonify(error="Verzoek geweigerd"), 403
+    if pad.startswith(("/admin", "/api/admin")):
+        if not is_admin(u):
+            abort(404)
+        if not u["totp_enabled"]:
+            if pad.startswith("/api/"):
+                return jsonify(error="Zet eerst 2FA aan voor het beheerdersaccount."), 403
+            return redirect("/app#account")
+    return None
+
+
+def _start_sessie(u):
+    session.clear()
+    session.permanent = True
+    session["uid"] = u["id"]
+    if is_admin(u):
+        if not u["is_admin"]:
+            DB.update_user(u["id"], is_admin=1)
+        DB.claim_weesprofielen(u["id"])
+    DB.update_user(u["id"], last_login=nu())
+
+
+def _stuur_code(email, doel):
+    code = auth.nieuwe_code()
+    DB.zet_code(email, doel, auth.code_hash(email, code), auth.code_verloopt())
+    return auth.mail_code(email, code, doel)
+
+
+@app.get("/login")
+def login_pagina():
+    if ingelogde_user():
+        return redirect("/app")
+    return render_template("login.html", version=VERSION, modus="login", mail=auth.mail_ingesteld())
+
+
+@app.get("/registreren")
+def registreer_pagina():
+    return render_template("login.html", version=VERSION, modus="registreren", mail=auth.mail_ingesteld())
+
+
+@app.post("/api/auth/registreer")
+def api_registreer():
+    d = body()
+    email, pw = (d.get("email") or "").strip().lower(), d.get("wachtwoord") or ""
+    if not auth.geldig_email(email):
+        return jsonify(error="Vul een geldig e-mailadres in."), 400
+    fouten = auth.wachtwoord_fouten(pw)
+    if fouten:
+        return jsonify(error="Wachtwoord: " + ", ".join(fouten) + "."), 400
+    if code_rem.geblokkeerd("reg:" + request.remote_addr):
+        return jsonify(error="Te veel aanvragen. Probeer het over een kwartier opnieuw."), 429
+    code_rem.fout("reg:" + request.remote_addr)
+    with LOCK:
+        u = DB.user(email=email)
+        if u and u["verified"]:
+            # geen verschil laten zien tussen bestaand en nieuw account
+            return jsonify(ok=True, bevestigen=True)
+        if u:
+            DB.update_user(u["id"], pw_hash=auth.hash_wachtwoord(pw))
+            uid = u["id"]
+        else:
+            uid = DB.maak_user(email, auth.hash_wachtwoord(pw), is_admin=(email == auth.ADMIN_EMAIL))
+        DB.log("registreren", uid, None, email)
+    if not _stuur_code(email, "bevestigen"):
+        return jsonify(error="De bevestigingsmail kon niet worden verstuurd. Probeer het later opnieuw."), 502
+    return jsonify(ok=True, bevestigen=True)
+
+
+@app.post("/api/auth/bevestig")
+def api_bevestig():
+    d = body()
+    email, code = (d.get("email") or "").strip().lower(), d.get("code") or ""
+    u = DB.user(email=email)
+    ok, melding = auth.code_klopt(DB.code(email, "bevestigen"), email, code)
+    if not ok:
+        DB.code_poging(email, "bevestigen")
+        return jsonify(error=melding), 400
+    with LOCK:
+        DB.wis_code(email, "bevestigen")
+        DB.update_user(u["id"], verified=1)
+        DB.log("e-mail bevestigd", u["id"])
+    _start_sessie(DB.user(u["id"]))
+    return jsonify(ok=True)
+
+
+@app.post("/api/auth/opnieuw")
+def api_code_opnieuw():
+    d = body()
+    email, doel = (d.get("email") or "").strip().lower(), d.get("doel") or "bevestigen"
+    if doel not in ("bevestigen", "herstel") or code_rem.geblokkeerd("code:" + email):
+        return jsonify(ok=True)
+    code_rem.fout("code:" + email)
+    u = DB.user(email=email)
+    if u and (doel == "herstel" or not u["verified"]):
+        _stuur_code(email, doel)
+    return jsonify(ok=True)                       # nooit verklappen of het account bestaat
+
+
+@app.post("/api/auth/login")
+def api_login():
+    d = body()
+    email, pw = (d.get("email") or "").strip().lower(), d.get("wachtwoord") or ""
+    sleutel = "login:" + email
+    if login_rem.geblokkeerd(sleutel) or login_rem.geblokkeerd("ip:" + request.remote_addr):
+        return jsonify(error="Te veel mislukte pogingen. Probeer het over een kwartier opnieuw."), 429
+    u = DB.user(email=email)
+    if not u or not auth.check_wachtwoord(u["pw_hash"], pw):
+        login_rem.fout(sleutel); login_rem.fout("ip:" + request.remote_addr)
+        if u:
+            DB.log("inloggen mislukt", u["id"], None, request.remote_addr)
+        return jsonify(error="E-mailadres of wachtwoord klopt niet."), 401
+    if not u["verified"]:
+        _stuur_code(email, "bevestigen")
+        return jsonify(ok=False, bevestigen=True, error="Bevestig eerst je e-mailadres; we hebben een nieuwe code gestuurd.")
+    login_rem.reset(sleutel)
+    if u["totp_enabled"]:
+        session.clear()
+        session["uid"], session["pending_2fa"] = u["id"], True
+        return jsonify(ok=False, tweefa=True)
+    _start_sessie(u)
+    DB.log("ingelogd", u["id"], None, request.remote_addr)
+    return jsonify(ok=True)
+
+
+@app.post("/api/auth/2fa")
+def api_login_2fa():
+    uid = session.get("uid")
+    if not uid or not session.get("pending_2fa"):
+        return jsonify(error="Log eerst in met je wachtwoord."), 400
+    u = DB.user(uid)
+    if login_rem.geblokkeerd("2fa:%s" % uid):
+        return jsonify(error="Te veel mislukte pogingen. Probeer het over een kwartier opnieuw."), 429
+    if not auth.totp_klopt(u["totp_secret"], body().get("code")):
+        login_rem.fout("2fa:%s" % uid)
+        DB.log("2FA-code fout", uid)
+        return jsonify(error="Deze code klopt niet."), 401
+    login_rem.reset("2fa:%s" % uid)
+    _start_sessie(u)
+    DB.log("ingelogd (met 2FA)", uid, None, request.remote_addr)
+    return jsonify(ok=True)
+
+
+@app.post("/api/auth/herstel")
+def api_herstel():
+    """Wachtwoord vergeten: code uit de mail + nieuw wachtwoord."""
+    d = body()
+    email, code, pw = (d.get("email") or "").strip().lower(), d.get("code") or "", d.get("wachtwoord") or ""
+    fouten = auth.wachtwoord_fouten(pw)
+    if fouten:
+        return jsonify(error="Wachtwoord: " + ", ".join(fouten) + "."), 400
+    u = DB.user(email=email)
+    ok, melding = auth.code_klopt(DB.code(email, "herstel"), email, code)
+    if not ok or not u:
+        DB.code_poging(email, "herstel")
+        return jsonify(error=melding or "Deze code klopt niet."), 400
+    with LOCK:
+        DB.wis_code(email, "herstel")
+        DB.update_user(u["id"], pw_hash=auth.hash_wachtwoord(pw), verified=1)
+        DB.log("wachtwoord hersteld", u["id"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/auth/uitloggen")
+def api_uitloggen():
+    if session.get("uid"):
+        DB.log("uitgelogd", session.get("uid"))
+    session.clear()
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- account & profielen
+
+def _me():
+    u = g.user
+    return {"email": u["email"], "admin": is_admin(u), "tweefa": bool(u["totp_enabled"]),
+            "profiel": g.pid, "mail_ingesteld": auth.mail_ingesteld(),
+            "profielen": [{"id": p["id"], "naam": p["naam"]} for p in DB.profielen(u["id"])]}
+
+
+@app.get("/api/me")
+def api_me():
+    return jsonify(_me())
+
+
+def _eigen_profiel(pid):
+    p = DB.profiel(pid)
+    if not p or p["user_id"] != g.uid:
+        abort(404)
+    return p
+
+
+@app.post("/api/profielen")
+def api_profiel_nieuw():
+    naam = (body().get("naam") or "").strip()[:60] or "Nieuw profiel"
+    with LOCK:
+        pid = DB.maak_profiel(g.uid, naam)
+    session["pid"] = pid
+    DB.update_user(g.uid, profiel_actief=pid)
+    DB.log("profiel aangemaakt", g.uid, pid, naam)
+    return jsonify(ok=True, id=pid)
+
+
+@app.post("/api/profielen/<int:pid>/kies")
+def api_profiel_kies(pid):
+    _eigen_profiel(pid)
+    session["pid"] = pid
+    DB.update_user(g.uid, profiel_actief=pid)
+    return jsonify(ok=True)
+
+
+@app.post("/api/profielen/<int:pid>/naam")
+def api_profiel_naam(pid):
+    _eigen_profiel(pid)
+    naam = (body().get("naam") or "").strip()[:60]
+    with LOCK:
+        DB.hernoem_profiel(pid, naam)
+    DB.log("profiel hernoemd", g.uid, pid, naam)
+    return jsonify(ok=True)
+
+
+@app.delete("/api/profielen/<int:pid>")
+def api_profiel_weg(pid):
+    p = _eigen_profiel(pid)
+    if len(DB.profielen(g.uid)) <= 1:
+        return jsonify(error="Je hebt minstens één profiel nodig."), 400
+    with LOCK:
+        DB.verwijder_profiel(pid)
+    DB.log("profiel verwijderd", g.uid, None, p["naam"])
+    session.pop("pid", None)
+    return jsonify(ok=True)
+
+
+@app.post("/api/profielen/<int:pid>/sleutel")
+def api_profiel_sleutel(pid):
+    _eigen_profiel(pid)
+    with LOCK:
+        DB.nieuwe_sleutel(pid)
+    DB.log("nieuwe scriptsleutel", g.uid, pid)
+    return jsonify(ok=True)
+
+
+@app.get("/download/api_key.txt")
+def download_sleutel():
+    """Sleutel van het actieve profiel, voor naast bambu_export.py."""
+    p = _eigen_profiel(int(request.args.get("profiel") or g.pid))
+    r = app.response_class(p["api_key"], mimetype="text/plain")
+    r.headers["Content-Disposition"] = "attachment; filename=api_key.txt"
+    r.headers["Cache-Control"] = "no-store"
+    DB.log("scriptsleutel gedownload", g.uid, p["id"])
+    return r
+
+
+@app.post("/api/account/wachtwoord")
+def api_wachtwoord():
+    d = body()
+    if not auth.check_wachtwoord(g.user["pw_hash"], d.get("huidig")):
+        return jsonify(error="Je huidige wachtwoord klopt niet."), 400
+    fouten = auth.wachtwoord_fouten(d.get("nieuw"))
+    if fouten:
+        return jsonify(error="Nieuw wachtwoord: " + ", ".join(fouten) + "."), 400
+    DB.update_user(g.uid, pw_hash=auth.hash_wachtwoord(d["nieuw"]))
+    DB.log("wachtwoord gewijzigd", g.uid)
+    return jsonify(ok=True)
+
+
+@app.post("/api/account/2fa/start")
+def api_2fa_start():
+    geheim = auth.totp_geheim()
+    session["totp_nieuw"] = geheim
+    uri = auth.totp_uri(geheim, g.user["email"])
+    return jsonify(geheim=geheim, uri=uri, qr=auth.qr_svg(uri))
+
+
+@app.post("/api/account/2fa/aan")
+def api_2fa_aan():
+    geheim = session.get("totp_nieuw")
+    if not geheim or not auth.totp_klopt(geheim, body().get("code")):
+        return jsonify(error="Deze code klopt niet. Kijk of de tijd op je telefoon goed staat."), 400
+    DB.update_user(g.uid, totp_secret=geheim, totp_enabled=1)
+    session.pop("totp_nieuw", None)
+    DB.log("2FA aangezet", g.uid)
+    return jsonify(ok=True)
+
+
+@app.post("/api/account/2fa/uit")
+def api_2fa_uit():
+    d = body()
+    if not auth.check_wachtwoord(g.user["pw_hash"], d.get("wachtwoord")) or \
+            not auth.totp_klopt(g.user["totp_secret"], d.get("code")):
+        return jsonify(error="Wachtwoord of 2FA-code klopt niet."), 400
+    DB.update_user(g.uid, totp_secret=None, totp_enabled=0)
+    DB.log("2FA uitgezet", g.uid)
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- beheerder
+
+@app.get("/admin")
+def admin_pagina():
+    return render_template("admin.html", version=VERSION)
+
+
+@app.get("/api/admin/overzicht")
+def api_admin_overzicht():
+    users = []
+    for u in DB.users():
+        users.append({"id": u["id"], "email": u["email"], "bevestigd": bool(u["verified"]),
+                      "beheerder": is_admin(u), "tweefa": bool(u["totp_enabled"]),
+                      "aangemaakt": u["created"], "laatst_ingelogd": u["last_login"],
+                      "profielen": [{"id": p["id"], "naam": p["naam"], **DB.tellingen(p["id"])}
+                                    for p in DB.profielen(u["id"])]})
+    return jsonify(users=users, mail_ingesteld=auth.mail_ingesteld())
+
+
+@app.get("/api/admin/profiel/<int:pid>")
+def api_admin_profiel(pid):
+    p = DB.profiel(pid)
+    if not p:
+        abort(404)
+    s = Store(DB, pid)
+    eigenaar = DB.user(p["user_id"]) if p["user_id"] else None
+    DB.log("beheerder bekeek profiel", g.uid, pid, f"{eigenaar['email'] if eigenaar else '-'} / {p['naam']}")
+    return jsonify(profiel={"id": p["id"], "naam": p["naam"], "eigenaar": eigenaar["email"] if eigenaar else None},
+                   settings=asdict(s.settings()), bedrijf=s.bedrijf(), app=s.app(),
+                   products=s.products(), documents=s.documents(), slices=s.slices(50))
+
+
+@app.get("/api/admin/logboek")
+def api_admin_logboek():
+    uid = request.args.get("user", type=int)
+    return jsonify(DB.logboek(uid, 500))
+
+
+@app.delete("/api/admin/user/<int:uid>")
+def api_admin_user_weg(uid):
+    u = DB.user(uid)
+    if not u or u["id"] == g.uid:
+        return jsonify(error="Dit account kan niet verwijderd worden."), 400
+    with LOCK:
+        DB.verwijder_user(uid)
+    DB.log("beheerder verwijderde account", g.uid, None, u["email"])
     return jsonify(ok=True)
 
 

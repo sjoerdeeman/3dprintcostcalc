@@ -47,6 +47,19 @@ if not SERVER_URL:
     except OSError:
         pass
 
+# Sleutel van je profiel (Printkosten -> Account -> api_key.txt), naast dit script.
+try:
+    API_KEY = (Path(__file__).resolve().parent / "api_key.txt").read_text(encoding="utf-8-sig").strip()
+except OSError:
+    API_KEY = ""
+
+
+def _headers():
+    h = {"Content-Type": "application/json"}
+    if API_KEY:
+        h["Authorization"] = "Bearer " + API_KEY
+    return h
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -627,7 +640,7 @@ def _post(record):
     req = urllib.request.Request(
         SERVER_URL.rstrip("/") + "/api/slices",
         data=json.dumps(record).encode("utf-8"),
-        headers={"Content-Type": "application/json"}, method="POST")
+        headers=_headers(), method="POST")
     with urllib.request.urlopen(req, timeout=4) as r:
         return r.status == 200
 
@@ -758,7 +771,7 @@ def _post_names(namen):
     req = urllib.request.Request(
         SERVER_URL.rstrip("/") + "/api/slices/namen",
         data=json.dumps({"namen": namen}).encode("utf-8"),
-        headers={"Content-Type": "application/json"}, method="POST")
+        headers=_headers(), method="POST")
     with urllib.request.urlopen(req, timeout=4) as r:
         return r.status == 200
 

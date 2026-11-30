@@ -42,12 +42,41 @@ in TrueNAS bij de app **Edit → Save** (of **Update/Redeploy**). Door `pull_pol
 wordt de nieuwste `latest` opgehaald. Je gegevens blijven in de dataset staan.
 Het versienummer (datum + commit) staat rechtsboven in de app.
 
+## Inloggen en e-mail
+
+De app werkt met accounts. Zonder account kom je niet in `/app`; de welkomstpagina (`/`) en de
+downloadpagina (`/download`) zijn openbaar.
+
+- **Registreren**: e-mailadres + wachtwoord (minimaal 12 tekens, met letters, cijfers en een speciaal
+  teken). Je krijgt een mail met een code van 6 cijfers (15 minuten geldig) om je adres te bevestigen.
+- **2FA**: in de app bij *Account* aan te zetten met een authenticator-app (QR-code).
+- **Profielen**: elk account kan meerdere profielen hebben, elk met eigen instellingen, printers,
+  slices, producten en offertes. Accounts zien elkaars gegevens nooit.
+- **Beheerder**: alleen het account met het adres uit `ADMIN_EMAIL`. De beheerpagina (`/admin`) werkt
+  pas als dat account 2FA aan heeft. Je ziet daar alle accounts, profielen, instellingen en het logboek.
+  Bestaande gegevens (van vóór de accounts) komen in het eerste profiel van de beheerder.
+
+Instellen in `docker-compose.yml` (op TrueNAS bij de app: **Edit** → environment):
+
+| Variabele | Voorbeeld | Uitleg |
+|---|---|---|
+| `ADMIN_EMAIL` | `jij@gmail.com` | Dit adres wordt beheerder. Registreer daarna met dit adres. |
+| `SMTP_HOST` | `smtp.gmail.com` | Mailserver voor de codes |
+| `SMTP_PORT` | `587` | 587 (STARTTLS) of 465 (SSL) |
+| `SMTP_USER` | `jij@gmail.com` | Inlognaam van de mailserver |
+| `SMTP_PASSWORD` | *app-wachtwoord* | Bij Gmail: een **app-wachtwoord** (Google-account → Beveiliging → 2-stapsverificatie → App-wachtwoorden) |
+| `MAIL_FROM` | `Printkosten <jij@gmail.com>` | Afzender |
+| `COOKIE_SECURE` | `1` | Alleen inloggen via https (aanbevolen bij een domein met https) |
+
+Zonder `SMTP_HOST` worden de codes alleen in het log van de container gezet (TrueNAS → app → Logs).
+
 ## 4. Bambu Studio koppelen
 
 Zie de pagina **/download** van de app: daar staan het script, `server_url.txt` en de uitleg.
 
-1. Zet `bambu_export.py` en `server_url.txt` (met het adres van de app, bijv.
-   `https://3dprints.eeman.duckdns.org` of `http://192.168.1.50:8095`) samen in één map.
+1. Zet `bambu_export.py`, `server_url.txt` (met het adres van de app, bijv.
+   `https://3dprints.eeman.duckdns.org` of `http://192.168.1.50:8095`) en `api_key.txt` (de sleutel van
+   je profiel: in de app bij *Account*) samen in één map.
 2. Regel in Bambu Studio (Process → Others → Post-processing Scripts):
    `"C:\Users\S_eem\AppData\Local\Programs\Python\Python312\python.exe" "C:\...\bambu_export.py";`
 3. Slice en druk op **Ctrl+S**: de slice staat in de app onder **Calculatie → Slice uit Bambu Studio**,

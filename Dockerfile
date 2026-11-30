@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY calc.py storage.py server.py bambu_kleuren.json ./
+COPY calc.py storage.py server.py auth.py bambu_kleuren.json ./
 COPY templates ./templates
 COPY static ./static
 COPY tools/bambu_export.py ./tools/bambu_export.py

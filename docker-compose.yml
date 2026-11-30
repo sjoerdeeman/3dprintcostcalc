@@ -10,5 +10,15 @@ services:
       - "8095:8080"
     environment:
       - TZ=Europe/Amsterdam
+      # Alleen dit e-mailadres wordt beheerder (registreer daarna met dit adres)
+      - ADMIN_EMAIL=jij@voorbeeld.nl
+      # Mailserver voor de bevestigingscodes (zie README, "Inloggen en e-mail")
+      - SMTP_HOST=smtp.gmail.com
+      - SMTP_PORT=587
+      - SMTP_USER=jij@gmail.com
+      - SMTP_PASSWORD=app-wachtwoord-hier
+      - MAIL_FROM=Printkosten <jij@gmail.com>
+      # Site via https (duckdns)? Dan alleen via https inloggen:
+      - COOKIE_SECURE=1
     volumes:
       - /mnt/POOL/apps/printkosten:/data

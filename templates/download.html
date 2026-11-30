@@ -59,7 +59,7 @@
       <span class="nr">2</span>
       <div>
         <h2>Script en serveradres downloaden</h2>
-        <p>Maak een vaste map, bijvoorbeeld <code>Documenten\Printkosten</code>, en zet daar deze twee bestanden in:</p>
+        <p>Maak een vaste map, bijvoorbeeld <code>Documenten\Printkosten</code>, en zet daar deze drie bestanden in:</p>
         <div class="dl-files">
           <a href="/download/bambu_export.py" class="file" download>
             <span class="ico">🐍</span><span><b>bambu_export.py</b><small>het script</small></span>
@@ -67,10 +67,15 @@
           <a href="#" class="file" id="url-file">
             <span class="ico">🔗</span><span><b>server_url.txt</b><small>adres van deze site</small></span>
           </a>
+          <a href="/download/api_key.txt" class="file">
+            <span class="ico">🔑</span><span><b>api_key.txt</b><small>sleutel van je profiel (log eerst in)</small></span>
+          </a>
         </div>
         <label class="url-label">Adres waarop je pc deze site bereikt
           <input id="server-url" value="{{ server_url }}">
         </label>
+        <p class="muted">De sleutel zorgt ervoor dat je slices in jouw account en het juiste profiel komen. Heb je meerdere
+          profielen, kies dan eerst in de app het profiel en download daarna de sleutel. Deel hem niet met anderen.</p>
         <p class="muted">Draait de site bij jou thuis (bijvoorbeeld op een NAS), dan werkt het lokale adres vaak het best,
           bijvoorbeeld <code>http://192.168.1.50:8095</code>. Pas het adres zo nodig aan voordat je
           <code>server_url.txt</code> downloadt.</p>

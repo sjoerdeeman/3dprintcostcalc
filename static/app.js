@@ -12,10 +12,11 @@ const num = (v, d = 0) => { const n = parseFloat(String(v).replace(",", ".")); r
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function api(method, url, data) {
-  const opt = { method, headers: {} };
+  const opt = { method, headers: { "X-PK": "1" } };
   if (data !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(data); }
   const r = await fetch(url, opt);
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.login) { location.href = "/login?terug=/app"; throw new Error("niet ingelogd"); }
   if (!r.ok) { toast(j.error || `Fout ${r.status}`); throw new Error(j.error || r.status); }
   return j;
 }
@@ -35,7 +36,70 @@ function showTab(name) {
   $$(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + name));
   if (name === "products") loadProducts();
   if (name === "docs") loadDocs();
+  if (name === "account") loadAccount();
+  history.replaceState(null, "", name === "calc" ? location.pathname : "#" + name);
 }
+
+// ====================================================================== account & profielen
+async function loadMe() {
+  state.me = await api("GET", "/api/me");
+  const sel = $("#profiel-keuze");
+  sel.innerHTML = state.me.profielen.map(p => `<option value="${p.id}">${esc(p.naam)}</option>`).join("");
+  sel.value = state.me.profiel;
+  sel.classList.toggle("hidden", state.me.profielen.length < 2);
+  return state.me;
+}
+$("#profiel-keuze").addEventListener("change", async e => {
+  await api("POST", `/api/profielen/${e.target.value}/kies`); location.reload();
+});
+async function loadAccount() {
+  const me = await loadMe();
+  $("#acc-email").textContent = me.email;
+  $("#admin-link").classList.toggle("hidden", !me.admin);
+  $("#tfa-uit").classList.toggle("hidden", me.tweefa);
+  $("#tfa-aan-blok").classList.toggle("hidden", !me.tweefa);
+  $("#tfa-admin").classList.toggle("hidden", !me.admin || me.tweefa);
+  $("#sleutel-download").href = `/download/api_key.txt?profiel=${me.profiel}`;
+  $("#profiel-table tbody").innerHTML = me.profielen.map(p => `
+    <tr data-id="${p.id}"><td><input class="pr-naam" value="${esc(p.naam)}"></td>
+      <td class="r">${p.id === me.profiel ? '<span class="tag">actief</span>' : `<button class="ghost pr-kies" type="button">Openen</button>`}
+        <button class="x pr-weg" title="Profiel verwijderen" type="button">✕</button></td></tr>`).join("");
+  $$("#profiel-table tbody tr").forEach(tr => {
+    const id = tr.dataset.id;
+    $(".pr-naam", tr).addEventListener("change", async e => { await api("POST", `/api/profielen/${id}/naam`, { naam: e.target.value }); loadMe(); toast("Naam opgeslagen"); });
+    const kies = $(".pr-kies", tr);
+    if (kies) kies.onclick = async () => { await api("POST", `/api/profielen/${id}/kies`); location.href = "/app"; };
+    $(".pr-weg", tr).onclick = async () => {
+      if (!confirm(`Profiel '${$(".pr-naam", tr).value}' verwijderen? Alle instellingen, slices, producten en offertes van dit profiel gaan weg.`)) return;
+      await api("DELETE", `/api/profielen/${id}`); location.href = "/app#account"; location.reload();
+    };
+  });
+}
+$("#profiel-nieuw").onclick = async () => {
+  await api("POST", "/api/profielen", { naam: $("#profiel-nieuw-naam").value });
+  location.href = "/app#settings"; location.reload();
+};
+$("#sleutel-nieuw").onclick = async () => {
+  if (!confirm("Nieuwe sleutel maken? De oude werkt dan niet meer; download daarna api_key.txt opnieuw voor je pc.")) return;
+  await api("POST", `/api/profielen/${state.me.profiel}/sleutel`); toast("Nieuwe sleutel gemaakt");
+};
+$("#uitloggen").onclick = async () => { await api("POST", "/api/auth/uitloggen"); location.href = "/login"; };
+$("#pw-opslaan").onclick = async () => {
+  await api("POST", "/api/account/wachtwoord", { huidig: $("#pw-huidig").value, nieuw: $("#pw-nieuw").value });
+  $("#pw-huidig").value = $("#pw-nieuw").value = ""; toast("Wachtwoord gewijzigd");
+};
+$("#tfa-start").onclick = async () => {
+  const j = await api("POST", "/api/account/2fa/start");
+  $("#tfa-qr").innerHTML = j.qr; $("#tfa-geheim").textContent = j.geheim.replace(/(.{4})/g, "$1 ").trim();
+  $("#tfa-setup").classList.remove("hidden"); $("#tfa-start").classList.add("hidden"); $("#tfa-code").focus();
+};
+$("#tfa-aan").onclick = async () => {
+  await api("POST", "/api/account/2fa/aan", { code: $("#tfa-code").value }); toast("2FA staat aan"); loadAccount();
+};
+$("#tfa-uitzetten").onclick = async () => {
+  await api("POST", "/api/account/2fa/uit", { wachtwoord: $("#tfa-uit-pw").value, code: $("#tfa-uit-code").value });
+  toast("2FA staat uit"); loadAccount();
+};
 
 // ====================================================================== toebehoren
 // Instellingen: per categorie eigen velden (lagermodel, M/inch + maat, vorm + maat, vrije naam);
@@ -488,7 +552,7 @@ $("#settings-save").onclick = async () => {
 $("#logo-file").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   const fd = new FormData(); fd.append("logo", f);
-  const r = await fetch("/api/logo", { method: "POST", body: fd });
+  const r = await fetch("/api/logo", { method: "POST", body: fd, headers: { "X-PK": "1" } });
   if (!r.ok) { toast((await r.json()).error || "Upload mislukt"); return; }
   e.target.value = ""; await loadSettings(); toast("Logo opgeslagen");
 };
@@ -940,8 +1004,11 @@ async function addLineToDoc(oms, aantal, prijs) {
 
 // ====================================================================== start
 (async function init() {
+  await loadMe();
   await loadSettings();
   setInput({ input: {} });
   await loadSlices();
   setInterval(() => { if ($("#tab-calc").classList.contains("active")) loadSlices(); }, 15000);
+  const tab = location.hash.slice(1);
+  if (["products", "docs", "settings", "account"].includes(tab)) showTab(tab);
 })();

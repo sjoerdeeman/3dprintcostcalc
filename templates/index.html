@@ -26,7 +26,9 @@
     <button data-tab="products">Producten</button>
     <button data-tab="docs">Offerte / Factuur</button>
     <button data-tab="settings">Instellingen</button>
+    <button data-tab="account">Account</button>
   </nav>
+  <select id="profiel-keuze" title="Profiel wisselen"></select>
   <button id="install-btn" class="hidden" type="button">⬇ Installeer app</button>
   <a href="/download" class="hdr-link">Download script</a>
   <span class="version">v{{ version }}</span>
@@ -374,6 +376,77 @@
       </div>
       <div class="card actions">
         <button id="settings-save">Instellingen opslaan</button>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- ============================================================ ACCOUNT -->
+<section id="tab-account" class="tab">
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h2>Profielen</h2>
+        <p class="hint">Elk profiel heeft eigen instellingen, printers, slices, producten en offertes. Handig als je
+          bijvoorbeeld voor een eigen bedrijf én voor je hobby rekent. Wissel bovenin de balk van profiel.</p>
+        <table class="list" id="profiel-table"><tbody></tbody></table>
+        <div class="row"><input id="profiel-nieuw-naam" placeholder="Naam nieuw profiel"><button id="profiel-nieuw" type="button">+ Profiel</button></div>
+      </div>
+      <div class="card">
+        <h2>Bambu Studio-koppeling</h2>
+        <p class="hint">Het script op je pc gebruikt een geheime sleutel om slices in het juiste profiel te zetten.
+          Zet <b>api_key.txt</b> naast <b>bambu_export.py</b> en <b>server_url.txt</b>. Iedereen met deze sleutel kan
+          slices naar je profiel sturen; deel hem dus niet.</p>
+        <div class="actions">
+          <a class="btn-link" id="sleutel-download" href="/download/api_key.txt">⬇ api_key.txt voor dit profiel</a>
+          <button class="ghost" id="sleutel-nieuw" type="button">Nieuwe sleutel maken</button>
+          <a class="hdr-link-donker" href="/download">Naar de downloadpagina</a>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h2>Account</h2>
+        <p>Ingelogd als <b id="acc-email"></b></p>
+        <div class="actions">
+          <button class="ghost" id="uitloggen" type="button">Uitloggen</button>
+          <a class="btn-link hidden" id="admin-link" href="/admin">Beheer</a>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Tweestapsverificatie (2FA)</h2>
+        <div id="tfa-uit">
+          <p class="hint">Met 2FA heb je naast je wachtwoord ook een code uit een authenticator-app nodig
+            (zoals Google Authenticator, Microsoft Authenticator of 1Password).</p>
+          <button id="tfa-start" type="button">2FA instellen</button>
+          <div id="tfa-setup" class="hidden">
+            <p>1. Scan deze QR-code met je authenticator-app:</p>
+            <div id="tfa-qr" class="tfa-qr"></div>
+            <p class="hint">Of typ deze sleutel over: <code id="tfa-geheim"></code></p>
+            <p>2. Vul de code van 6 cijfers in die de app toont:</p>
+            <div class="row"><input id="tfa-code" inputmode="numeric" maxlength="6" placeholder="123456">
+              <button id="tfa-aan" type="button">2FA aanzetten</button></div>
+          </div>
+        </div>
+        <div id="tfa-aan-blok" class="hidden">
+          <p>✅ 2FA staat aan. Bij het inloggen vragen we om een code uit je authenticator-app.</p>
+          <details><summary>2FA uitzetten</summary>
+            <div class="grid2">
+              <label>Wachtwoord <input id="tfa-uit-pw" type="password" autocomplete="current-password"></label>
+              <label>Code uit de app <input id="tfa-uit-code" inputmode="numeric" maxlength="6"></label>
+            </div>
+            <button class="danger" id="tfa-uitzetten" type="button">2FA uitzetten</button>
+          </details>
+        </div>
+        <p class="warn hidden" id="tfa-admin">Je bent beheerder: zet 2FA aan om de beheerpagina te kunnen openen.</p>
+      </div>
+      <div class="card">
+        <h2>Wachtwoord wijzigen</h2>
+        <div class="grid2">
+          <label>Huidig wachtwoord <input id="pw-huidig" type="password" autocomplete="current-password"></label>
+          <label>Nieuw wachtwoord <input id="pw-nieuw" type="password" autocomplete="new-password"></label>
+        </div>
+        <p class="hint">Minimaal 12 tekens, met letters, cijfers en een speciaal teken.</p>
+        <button id="pw-opslaan" type="button">Wachtwoord opslaan</button>
       </div>
     </div>
   </div>

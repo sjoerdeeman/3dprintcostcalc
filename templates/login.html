@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printkosten – inloggen</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#1f2328">
+<link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/welcome.css?v={{ version }}">
+</head>
+<body class="auth-body">
+<main class="auth-wrap">
+  <a href="/" class="logo auth-logo">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="#1f7a4d"/><path d="M10 22V10h6.5a4 4 0 0 1 0 8H10" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22.5" cy="22" r="2" fill="#7fe0ad"/></svg>
+    Printkosten
+  </a>
+
+  <div class="auth-card">
+    <!-- inloggen -->
+    <form id="f-login" class="stap">
+      <h1>Inloggen</h1>
+      <label>E-mailadres <input name="email" type="email" autocomplete="username" required></label>
+      <label>Wachtwoord <input name="wachtwoord" type="password" autocomplete="current-password" required></label>
+      <button class="btn big vol" type="submit">Inloggen</button>
+      <p class="auth-links"><a href="#" data-naar="vergeten">Wachtwoord vergeten?</a> · <a href="#" data-naar="registreren">Account maken</a></p>
+    </form>
+
+    <!-- registreren -->
+    <form id="f-registreren" class="stap hidden">
+      <h1>Account maken</h1>
+      <label>E-mailadres <input name="email" type="email" autocomplete="username" required></label>
+      <label>Wachtwoord <input name="wachtwoord" type="password" autocomplete="new-password" required></label>
+      <ul class="pw-regels" id="pw-regels">
+        <li data-r="lang">Minimaal 12 tekens</li>
+        <li data-r="letter">Minstens één letter</li>
+        <li data-r="cijfer">Minstens één cijfer</li>
+        <li data-r="speciaal">Minstens één speciaal teken (zoals ! ? # @ -)</li>
+      </ul>
+      <label>Wachtwoord herhalen <input name="herhaal" type="password" autocomplete="new-password" required></label>
+      <button class="btn big vol" type="submit">Account maken</button>
+      <p class="auth-links">Al een account? <a href="#" data-naar="login">Inloggen</a></p>
+    </form>
+
+    <!-- e-mail bevestigen -->
+    <form id="f-bevestigen" class="stap hidden">
+      <h1>Bevestig je e-mailadres</h1>
+      <p>We hebben een code van 6 cijfers gestuurd naar <b class="mail-adres"></b>. Vul die hieronder in.
+        Zie je niets? Kijk ook in je spam.</p>
+      <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required class="code-veld"></label>
+      <button class="btn big vol" type="submit">Bevestigen</button>
+      <p class="auth-links"><a href="#" data-opnieuw="bevestigen">Stuur een nieuwe code</a></p>
+    </form>
+
+    <!-- 2FA -->
+    <form id="f-tweefa" class="stap hidden">
+      <h1>Tweestapsverificatie</h1>
+      <p>Open je authenticator-app en vul de code van 6 cijfers in voor <b>Printkosten</b>.</p>
+      <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="code-veld"></label>
+      <button class="btn big vol" type="submit">Inloggen</button>
+      <p class="auth-links"><a href="#" data-naar="login">Terug</a></p>
+    </form>
+
+    <!-- wachtwoord vergeten -->
+    <form id="f-vergeten" class="stap hidden">
+      <h1>Wachtwoord vergeten</h1>
+      <p>Vul je e-mailadres in. Je krijgt een code waarmee je een nieuw wachtwoord kiest.</p>
+      <label>E-mailadres <input name="email" type="email" autocomplete="username" required></label>
+      <button class="btn big vol" type="submit">Code versturen</button>
+      <p class="auth-links"><a href="#" data-naar="login">Terug naar inloggen</a></p>
+    </form>
+    <form id="f-herstel" class="stap hidden">
+      <h1>Nieuw wachtwoord</h1>
+      <p>Als er een account is voor <b class="mail-adres"></b>, hebben we een code gestuurd.</p>
+      <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="code-veld"></label>
+      <label>Nieuw wachtwoord <input name="wachtwoord" type="password" autocomplete="new-password" required></label>
+      <p class="hint-klein">Minimaal 12 tekens, met letters, cijfers en een speciaal teken.</p>
+      <button class="btn big vol" type="submit">Wachtwoord opslaan</button>
+      <p class="auth-links"><a href="#" data-opnieuw="herstel">Stuur een nieuwe code</a></p>
+    </form>
+
+    <p class="auth-fout hidden" id="fout"></p>
+    <p class="auth-ok hidden" id="ok"></p>
+    {% if not mail %}<p class="auth-let">Let op: de mailserver is nog niet ingesteld. Codes staan dan alleen in het serverlog.</p>{% endif %}
+  </div>
+  <p class="auth-voet"><a href="/">← Terug naar de website</a></p>
+</main>
+
+<script>
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  let email = "";
+  const terug = new URLSearchParams(location.search).get("terug") || "/app";
+  const veilig = terug.startsWith("/") && !terug.startsWith("//") ? terug : "/app";
+  function stap(naam) {
+    $$(".stap").forEach(f => f.classList.toggle("hidden", f.id !== "f-" + naam));
+    $$(".mail-adres").forEach(b => b.textContent = email);
+    melding("", ""); const eerste = $("#f-" + naam + " input"); if (eerste) eerste.focus();
+  }
+  function melding(fout, ok) {
+    $("#fout").textContent = fout; $("#fout").classList.toggle("hidden", !fout);
+    $("#ok").textContent = ok; $("#ok").classList.toggle("hidden", !ok);
+  }
+  async function post(url, data) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-PK": "1" }, body: JSON.stringify(data) });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, ...j };
+  }
+  const waarden = f => Object.fromEntries(new FormData(f));
+  $$("[data-naar]").forEach(a => a.onclick = e => { e.preventDefault(); stap(a.dataset.naar); });
+  $$("[data-opnieuw]").forEach(a => a.onclick = async e => {
+    e.preventDefault(); await post("/api/auth/opnieuw", { email, doel: a.dataset.opnieuw });
+    melding("", "Als het adres bij ons bekend is, is er een nieuwe code verstuurd.");
+  });
+  // wachtwoordregels live afvinken
+  const regels = { lang: p => p.length >= 12, letter: p => /[A-Za-z]/.test(p), cijfer: p => /\d/.test(p), speciaal: p => /[^A-Za-z0-9]/.test(p) };
+  $("#f-registreren [name=wachtwoord]").addEventListener("input", e =>
+    $$("#pw-regels li").forEach(li => li.classList.toggle("goed", regels[li.dataset.r](e.target.value))));
+
+  $("#f-login").onsubmit = async e => {
+    e.preventDefault(); const d = waarden(e.target); email = d.email.trim().toLowerCase();
+    const r = await post("/api/auth/login", d);
+    if (r.ok && r.tweefa) return stap("tweefa");
+    if (r.bevestigen) { stap("bevestigen"); return melding("", r.error || ""); }
+    if (r.ok) return location.href = veilig;
+    melding(r.error || "Inloggen mislukt.", "");
+  };
+  $("#f-tweefa").onsubmit = async e => {
+    e.preventDefault(); const r = await post("/api/auth/2fa", waarden(e.target));
+    if (r.ok) return location.href = veilig;
+    melding(r.error || "Deze code klopt niet.", "");
+  };
+  $("#f-registreren").onsubmit = async e => {
+    e.preventDefault(); const d = waarden(e.target);
+    if (d.wachtwoord !== d.herhaal) return melding("De wachtwoorden zijn niet gelijk.", "");
+    email = d.email.trim().toLowerCase();
+    const r = await post("/api/auth/registreer", d);
+    if (r.ok) return stap("bevestigen");
+    melding(r.error || "Registreren mislukt.", "");
+  };
+  $("#f-bevestigen").onsubmit = async e => {
+    e.preventDefault(); const r = await post("/api/auth/bevestig", { email, ...waarden(e.target) });
+    if (r.ok) return location.href = "/app";
+    melding(r.error || "Deze code klopt niet.", "");
+  };
+  $("#f-vergeten").onsubmit = async e => {
+    e.preventDefault(); email = waarden(e.target).email.trim().toLowerCase();
+    await post("/api/auth/opnieuw", { email, doel: "herstel" }); stap("herstel");
+  };
+  $("#f-herstel").onsubmit = async e => {
+    e.preventDefault(); const r = await post("/api/auth/herstel", { email, ...waarden(e.target) });
+    if (r.ok) { stap("login"); $("#f-login [name=email]").value = email; return melding("", "Je wachtwoord is gewijzigd. Log nu in."); }
+    melding(r.error || "Herstellen mislukt.", "");
+  };
+  stap("{{ modus }}");
+</script>
+</body>
+</html>

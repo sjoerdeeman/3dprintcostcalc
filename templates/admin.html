@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printkosten – beheer</title>
+<link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+<style>
+  .adm-grid { display: grid; grid-template-columns: minmax(280px, 1fr) 2fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .adm-grid { grid-template-columns: 1fr; } }
+  .u-rij { cursor: pointer; }
+  .u-rij.sel td { background: var(--accent-2); }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #eef; margin-left: 4px; }
+  .pill.ok { background: var(--accent-2); color: #14532d; } .pill.nee { background: #fdecea; color: #b42318; }
+  .pill.adm { background: #1f2328; color: #fff; }
+  pre.json { background: #f6f7f9; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; font-size: 12px; }
+  .prof-knop { margin: 0 6px 6px 0; }
+  .log td { font-size: 12.5px; vertical-align: top; }
+  h3 { margin-top: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="/app" class="home-link">Printkosten</a> <span class="version">beheer</span></h1>
+  <nav><a href="/app" class="hdr-link">← Terug naar de app</a></nav>
+</header>
+<main>
+  <p class="warn hidden" id="mailwaarschuwing">De mailserver is nog niet ingesteld (SMTP_HOST ontbreekt): bevestigingscodes komen alleen in het serverlog.</p>
+  <div class="adm-grid">
+    <div class="card">
+      <h2>Accounts <span class="hint" id="aantal"></span></h2>
+      <div class="scroll-x"><table class="list" id="users"><thead><tr><th>E-mail</th><th>Status</th><th>Laatst ingelogd</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div>
+      <div class="card" id="u-detail"><p class="hint">Kies links een account.</p></div>
+      <div class="card hidden" id="p-detail"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Logboek <span class="hint" id="log-wie">(alle accounts)</span></h2>
+    <div class="scroll-x"><table class="list log" id="log"><thead><tr><th>Tijd</th><th>Account</th><th>Profiel</th><th>Actie</th><th>Details</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const euro = x => "€ " + Number(x || 0).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tijd = t => t ? t.replace("T", " ").slice(0, 16) : "–";
+  async function api(method, url) {
+    const r = await fetch(url, { method, headers: { "X-PK": "1" } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || "Fout " + r.status); throw new Error(r.status); }
+    return j;
+  }
+  let users = [];
+  async function laden() {
+    const j = await api("GET", "/api/admin/overzicht");
+    users = j.users;
+    $("#mailwaarschuwing").classList.toggle("hidden", j.mail_ingesteld);
+    $("#aantal").textContent = `(${users.length})`;
+    $("#users tbody").innerHTML = users.map(u => `<tr class="u-rij" data-id="${u.id}">
+      <td>${esc(u.email)}${u.beheerder ? '<span class="pill adm">beheerder</span>' : ""}</td>
+      <td>${u.bevestigd ? '<span class="pill ok">bevestigd</span>' : '<span class="pill nee">niet bevestigd</span>'}
+          ${u.tweefa ? '<span class="pill ok">2FA</span>' : ""}</td>
+      <td>${tijd(u.laatst_ingelogd)}</td></tr>`).join("");
+    $$(".u-rij").forEach(tr => tr.onclick = () => toonUser(+tr.dataset.id));
+    logboek();
+  }
+  function toonUser(id) {
+    const u = users.find(x => x.id === id);
+    $$(".u-rij").forEach(tr => tr.classList.toggle("sel", +tr.dataset.id === id));
+    $("#p-detail").classList.add("hidden");
+    $("#u-detail").innerHTML = `<h2>${esc(u.email)}</h2>
+      <p class="hint">Aangemaakt ${tijd(u.aangemaakt)} · laatst ingelogd ${tijd(u.laatst_ingelogd)} ·
+        ${u.bevestigd ? "e-mail bevestigd" : "e-mail niet bevestigd"} · 2FA ${u.tweefa ? "aan" : "uit"}</p>
+      <h3>Profielen</h3>
+      ${u.profielen.length ? u.profielen.map(p => `<button class="ghost prof-knop" data-p="${p.id}">${esc(p.naam)}
+        <span class="hint">· ${p.slices} slices · ${p.products} producten · ${p.documents} documenten</span></button>`).join("") : '<p class="hint">Nog geen profielen.</p>'}
+      ${u.beheerder ? "" : `<p style="margin-top:14px"><button class="danger" id="u-weg">Account verwijderen</button></p>`}`;
+    $$(".prof-knop").forEach(b => b.onclick = () => toonProfiel(+b.dataset.p));
+    const weg = $("#u-weg");
+    if (weg) weg.onclick = async () => {
+      if (!confirm(`Account ${u.email} met al zijn profielen en gegevens verwijderen? Dit kan niet ongedaan worden.`)) return;
+      await api("DELETE", `/api/admin/user/${u.id}`); $("#u-detail").innerHTML = '<p class="hint">Account verwijderd.</p>'; laden();
+    };
+    logboek(id, u.email);
+  }
+  async function toonProfiel(pid) {
+    const j = await api("GET", `/api/admin/profiel/${pid}`);
+    const s = j.settings, b = j.bedrijf;
+    const printers = (s.printers && s.printers.length ? s.printers : []).map(p =>
+      `<tr><td>${esc(p.naam)}${p.id === s.standaard_printer ? ' <span class="pill ok">standaard</span>' : ""}</td><td class="r">${euro(p.prijs)}</td><td class="r">${p.watt || 0} W</td><td class="r">${p.levensduur_uur || 0} u</td></tr>`).join("");
+    const prijzen = (s.filament_prijslijst && s.filament_prijslijst.length ? s.filament_prijslijst
+      : Object.entries(s.filament_prijzen || {}).map(([type, prijs]) => ({ merk: "", type, prijs })))
+      .map(r => `<tr><td>${esc(r.merk)}</td><td>${esc(r.type)}</td><td class="r">${euro(r.prijs)}/kg</td></tr>`).join("");
+    $("#p-detail").classList.remove("hidden");
+    $("#p-detail").innerHTML = `<h2>Profiel: ${esc(j.profiel.naam)} <span class="hint">van ${esc(j.profiel.eigenaar || "–")}</span></h2>
+      <h3>Bedrijf</h3><p>${esc([b.naam, b.adres, b.postcode_plaats, b.email, b.telefoon, b.kvk && "KvK " + b.kvk, b.btw_nr && "btw " + b.btw_nr].filter(Boolean).join(" · ") || "–")}</p>
+      <h3>Printers</h3><table class="list"><thead><tr><th>Printer</th><th class="r">Prijs</th><th class="r">Verbruik</th><th class="r">Afschrijven over</th></tr></thead><tbody>${printers || '<tr><td colspan="4" class="hint">–</td></tr>'}</tbody></table>
+      <p class="hint">Stroom € ${s.kwh_prijs}/kWh · btw ${s.btw_pct}% · onbekend filament ${euro(s.standaard_filament_prijs)}/kg</p>
+      <h3>Filamentprijzen</h3><table class="list"><tbody>${prijzen || '<tr><td class="hint">–</td></tr>'}</tbody></table>
+      <h3>Producten (${j.products.length})</h3><table class="list"><tbody>${j.products.map(p => `<tr><td>${esc(p.naam)}</td></tr>`).join("") || '<tr><td class="hint">–</td></tr>'}</tbody></table>
+      <h3>Offertes en facturen (${j.documents.length})</h3><table class="list"><tbody>${j.documents.map(d => `<tr><td>${esc(d.soort)} ${esc(d.nummer)}</td><td>${esc(d.datum)}</td><td>${esc((d.klant || {}).bedrijf || (d.klant || {}).naam || "")}</td></tr>`).join("") || '<tr><td class="hint">–</td></tr>'}</tbody></table>
+      <h3>Laatste slices (${j.slices.length})</h3><table class="list"><tbody>${j.slices.map(x => `<tr><td>${tijd(x.ontvangen)}</td><td>${esc(x.project || "")}</td><td class="r">${x.totaal_gram ?? ""} g</td></tr>`).join("") || '<tr><td class="hint">–</td></tr>'}</tbody></table>
+      <details><summary>Alle instellingen (ruw)</summary><pre class="json">${esc(JSON.stringify({ settings: s, bedrijf: b, app: j.app }, null, 2))}</pre></details>`;
+    $("#p-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  async function logboek(uid, email) {
+    const rijen = await api("GET", "/api/admin/logboek" + (uid ? "?user=" + uid : ""));
+    $("#log-wie").textContent = email ? `(${email})` : "(alle accounts)";
+    $("#log tbody").innerHTML = rijen.map(r => `<tr><td>${tijd(r.ts)}</td><td>${esc(r.email || "–")}</td><td>${r.profile_id || ""}</td>
+      <td>${esc(r.actie)}</td><td>${esc(r.detail || "")}</td></tr>`).join("") || '<tr><td colspan="5" class="hint">Nog niets.</td></tr>';
+  }
+  laden();
+</script>
+</body>
+</html>

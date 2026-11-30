@@ -195,3 +195,29 @@ p code, li code { background: var(--accent-2); padding: 1px 5px; border-radius: 
 .dl-app-lijst li { margin-bottom: 6px; }
 .dl-app-icoon { border-radius: 26px; box-shadow: 0 14px 30px rgba(31, 122, 77, .3); flex: 0 0 auto; }
 @media (max-width: 600px) { .dl-app { flex-direction: column-reverse; align-items: flex-start; padding: 20px; } .dl-app-icoon { width: 84px; height: 84px; border-radius: 20px; } }
+
+/* ------------------------------------------------ inloggen / registreren */
+.auth-body { background: radial-gradient(900px 500px at 80% 0%, #1d4d36 0%, transparent 60%), var(--dark); min-height: 100vh; }
+.auth-wrap { max-width: 440px; margin: 0 auto; padding: 40px 16px; }
+.auth-logo { justify-content: center; margin-bottom: 22px; font-size: 22px; }
+.auth-card { background: var(--card); border-radius: 18px; padding: 28px; box-shadow: 0 30px 70px rgba(0, 0, 0, .35); }
+.auth-card h1 { font-size: 24px; margin-bottom: 14px; }
+.auth-card p { color: #4b5563; font-size: 15px; }
+.auth-card label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+.auth-card input { display: block; width: 100%; margin-top: 5px; font: inherit; font-size: 16px; padding: 11px 12px;
+                   border: 1px solid #cdd1d7; border-radius: 10px; }
+.auth-card input:focus { outline: 3px solid var(--accent-2); border-color: var(--accent); }
+.code-veld { letter-spacing: .5em; font-size: 22px !important; text-align: center; font-variant-numeric: tabular-nums; }
+.btn.vol { width: 100%; text-align: center; cursor: pointer; font: inherit; font-weight: 700; font-size: 17px; }
+.auth-links { text-align: center; font-size: 14px !important; margin: 16px 0 0; }
+.auth-fout { background: #fdecea; color: #b42318; border-radius: 10px; padding: 10px 12px; margin: 14px 0 0; font-size: 14px; }
+.auth-ok { background: var(--accent-2); color: #14532d; border-radius: 10px; padding: 10px 12px; margin: 14px 0 0; font-size: 14px; }
+.auth-let { background: #fdf4e7; color: #7a4a0b; border-radius: 10px; padding: 8px 12px; font-size: 13px !important; margin: 14px 0 0; }
+.auth-voet { text-align: center; margin-top: 18px; }
+.auth-voet a { color: #c9cfd6; }
+.pw-regels { list-style: none; padding: 0; margin: -6px 0 14px; font-size: 13px; color: var(--muted); }
+.pw-regels li::before { content: "○ "; }
+.pw-regels li.goed { color: var(--accent); }
+.pw-regels li.goed::before { content: "✓ "; }
+.hint-klein { font-size: 13px !important; color: var(--muted) !important; margin-top: -8px; }
+.hidden { display: none !important; }
