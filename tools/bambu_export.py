@@ -124,6 +124,9 @@ def parse_gcode(path):
     # printer (o.a. nozzle schoonspuiten); die telt Bambu Studio niet mee in het verbruik.
     re_feature = re.compile(r"^;\s*FEATURE:\s*(.+)$", re.I)
     feature = None
+    # Bambu telt de startcode van de printer niet (schoonspuiten, prime line). Custom-G-code
+    # ná '; MACHINE_START_GCODE_END' telt wel als model.
+    start_klaar = False
     re_obj_stop = re.compile(r"(stop printing object|EXCLUDE_OBJECT_END)", re.I)
     re_obj_define = re.compile(r"EXCLUDE_OBJECT_DEFINE\s+NAME=['\"]?([^'\"\s]+)", re.I)
 
@@ -159,6 +162,8 @@ def parse_gcode(path):
                 obj = None
 
             if line.startswith(";"):
+                if "MACHINE_START_GCODE_END" in line.upper():
+                    start_klaar = True
                 mf = re_feature.match(line)
                 if mf:
                     feature = mf.group(1).strip().lower()
@@ -217,7 +222,8 @@ def parse_gcode(path):
                     delta = e if relative_e else e - last_e
                     if not relative_e:
                         last_e = e
-                    if delta > 0 and tool is not None and feature != "custom" \
+                    niet_tellen = feature == "custom" and not start_klaar
+                    if delta > 0 and tool is not None and not niet_tellen \
                             and re_xy.search(line.split(";")[0]):
                         if feature and "tower" in feature:
                             tower_mm[tool] = tower_mm.get(tool, 0.0) + delta
@@ -232,7 +238,7 @@ def parse_gcode(path):
                         terug = min(retracted[tool], delta)      # unretract: niet meetellen
                         retracted[tool] -= terug
                         delta -= terug
-                    if feature == "custom":
+                    if niet_tellen:
                         continue
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta

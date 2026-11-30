@@ -42,6 +42,7 @@ def main():
     header_regels = []
     in_config = False
     layer_seen = False
+    start_klaar = False
 
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
@@ -63,9 +64,13 @@ def main():
                     header_regels.append(line[:150])
                 if re.match(r";\s*(CHANGE_LAYER|LAYER_CHANGE)", line):
                     layer_seen = True
+                if "MACHINE_START_GCODE_END" in line.upper():
+                    start_klaar = True
                 m = re.match(r";\s*FEATURE:\s*(.+)", line)
                 if m and not in_wissel:
                     deel = "FEATURE " + m.group(1).strip()
+                    if deel == "FEATURE Custom":
+                        deel += " (tijdens print)" if start_klaar else " (startcode)"
                 if re.match(r";\s*(MACHINE_END|EXECUTABLE_BLOCK_END)", line, re.I):
                     deel = "eindcode"
                 continue
