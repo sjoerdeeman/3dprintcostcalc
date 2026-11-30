@@ -55,7 +55,7 @@ function printerOpties() {
   const merken = [...new Set(PRINTERS.printers.map(p => p.merk))];
   return `<option value="">– kies je printer –</option>` +
     merken.map(m => `<optgroup label="${esc(m)}">` + PRINTERS.printers.filter(p => p.merk === m)
-      .map(p => `<option value="${esc(p.merk + " " + p.model)}">${esc(p.merk + " " + p.model)}</option>`).join("") + `</optgroup>`).join("") +
+      .map(p => `<option value="${esc(p.merk + " " + p.model)}">${esc(p.merk + " " + p.model)} · technisch ± ${nlNum(p.max_uur)} uur</option>`).join("") + `</optgroup>`).join("") +
     `<option value="${ANDERS}">Andere printer (zelf invullen)</option>`;
 }
 const profielOpties = () => `<option value="">– kies –</option>` +
@@ -69,12 +69,15 @@ function printerBlokBijwerken(blk) {
   const uw = num($(".p-uw", blk).value), jr = num($(".p-jr", blk).value);
   const watt = num($(".p-watt", blk).value), lev = num($(".p-lev", blk).value);
   const delen = [];
-  if (p) delen.push(`${p.merk} ${p.model}: ruim geschat ± ${p.watt} W tijdens printen, technisch ± ${nlNum(p.max_uur)} printuren.`);
+  if (p) delen.push(`${p.merk} ${p.model}: ruim geschat ± ${p.watt} W tijdens printen.`);
   if (uw > 0 && jr > 0) {
     const uur = Math.round(uw * 52 * jr);
-    delen.push(`Levensduur: ${nlNum(uw)} uur/week × 52 weken × ${nlNum(jr)} jaar = ${nlNum(uur)} uur` +
-               (p && p.max_uur < uur ? `, maar de printer gaat technisch ± ${nlNum(p.max_uur)} uur mee, dus dat wordt het.` : "."));
+    delen.push(`Afschrijven over: ${nlNum(uw)} uur/week × 52 weken × ${nlNum(jr)} jaar = ${nlNum(uur)} printuren` +
+               (p && p.max_uur < uur ? `, maar de printer gaat technisch maar ± ${nlNum(p.max_uur)} uur mee, dus dat wordt het.` : "."));
   }
+  // technische limiet van deze printer tonen bij het afschrijvingsveld
+  $(".p-techniek", blk).textContent = p ? `Technische levensduur ${p.merk} ${p.model}: ± ${nlNum(p.max_uur)} printuren.`
+    : eigen ? "Technische levensduur van deze printer: onbekend." : "";
   $(".p-uitleg", blk).textContent = delen.join(" ") + (delen.length ? " Dit zijn schattingen; je kunt elke waarde zelf aanpassen." : "");
   $(".p-afschr", blk).textContent = "€ " + (lev > 0 ? num($(".p-prijs", blk).value) / (lev * 60) : 0).toFixed(4).replace(".", ",");
   // oranje velden bij een zelf getypte printer
@@ -85,8 +88,8 @@ function printerBlokBijwerken(blk) {
     ? "Zelf ingevuld. Neem liever iets te veel dan te weinig."
     : "Onbekende printer: vul het verbruik zelf in. Staat op het typeplaatje of meet het met een energiemeter (neem dan ± 20% extra).";
   $(".veld-melding", ll).textContent = !eigen ? "" : lev > 0
-    ? "Berekend uit je gebruik. Controleer of je printer zo lang meegaat (geen technische levensduur bekend)."
-    : "Onbekende printer: vul zelf in hoeveel printuren je de printer laat meegaan.";
+    ? "Berekend uit je gebruik. Controleer of je printer zoveel printuren meegaat; de technische levensduur is niet bekend."
+    : "Onbekende printer: vul zelf in over hoeveel printuren je de aanschafprijs wilt verdelen.";
 }
 // Levensduur = uren per week x 52 x jaren, nooit meer dan de technische levensduur
 function levensduurBerekenen(blk) {
