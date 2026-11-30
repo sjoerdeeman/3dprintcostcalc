@@ -86,6 +86,33 @@ def main():
         say("bestanden_naast_gcode:", rec.get("bestanden_naast_gcode"))
         if rec.get("gcode_bestand"):
             gcode_dir = Path(rec["gcode_bestand"]).parent
+        say("overig (afval):", rec.get("overig"))
+        say("filamenten:", [(f.get("slot"), f.get("kleur"), f.get("gram"), f.get("bron_verbruik"))
+                            for f in rec.get("filamenten", [])])
+        # Wat staat er in de G-code zelf? (objectmarkeringen en filamentwissels)
+        g = Path(rec.get("gcode_bestand") or "")
+        if g.is_file():
+            groepen = {"objectmarkering": re.compile(r"object|label", re.I),
+                       "toolwissel (T..)": re.compile(r"^T\d+"),
+                       "M620/M621": re.compile(r"^M62[01]")}
+            hits = {k: [] for k in groepen}
+            aantal = {k: 0 for k in groepen}
+            with open(g, encoding="utf-8", errors="replace") as f:
+                for n, line in enumerate(f, 1):
+                    line = line.strip()
+                    if line.startswith("; ") and "=" in line:
+                        continue                     # config-regels overslaan
+                    for k, rx in groepen.items():
+                        if rx.search(line):
+                            aantal[k] += 1
+                            if len(hits[k]) < 6:
+                                hits[k].append(f"{n}: {line[:120]}")
+            for k in groepen:
+                say(f"\nG-code {k}: {aantal[k]}x")
+                for h in hits[k]:
+                    say("     ", h)
+        else:
+            say("G-code bestaat niet meer:", g)
     else:
         say("Geen slice.json gevonden in", PRINTLOG)
 
