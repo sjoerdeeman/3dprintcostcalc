@@ -623,7 +623,7 @@ function currentInput() {
 function calcPayload() {
   return { naam: $("#naam").value.trim(), id: state.productId, input: currentInput(),
            aantal: Math.max(1, Math.round(num($("#aantal").value, 1))),
-           winst_pct: num($("#winst_pct").value), vaste_prijs: num($("#vaste_prijs").value),
+           winst_pct: num($("#winst_pct").value), vaste_prijs_stuk: num($("#vaste_prijs").value),
            prijs_bron: $("#prijs_bron").value };
 }
 
@@ -647,7 +647,9 @@ function setInput(p) {
   if (!zichtbaar.length) addFilRow();
   if (p.aantal !== undefined) $("#aantal").value = p.aantal;
   if (p.winst_pct !== undefined) $("#winst_pct").value = p.winst_pct;
-  if (p.vaste_prijs !== undefined) $("#vaste_prijs").value = p.vaste_prijs;
+  // B is een prijs per stuk; oudere producten bewaarden de totaalprijs voor het aantal
+  if (p.vaste_prijs_stuk !== undefined) $("#vaste_prijs").value = p.vaste_prijs_stuk;
+  else if (p.vaste_prijs !== undefined) $("#vaste_prijs").value = Math.round(p.vaste_prijs / Math.max(1, p.aantal || 1) * 100) / 100;
   if (p.prijs_bron) $("#prijs_bron").value = p.prijs_bron;
   recalc();
 }
@@ -677,10 +679,12 @@ async function doCalc() {
   set("#r-kosten-totaal", euro(r.kosten_totaal));
   set("#a-stuk", euro(r.a.prijs_per_stuk)); set("#a-totaal", euro(r.a.totaal)); set("#a-winst", euro(r.a.winst));
   if (r.b) {
-    set("#b-stuk", euro(r.b.prijs_per_stuk)); set("#b-winst", euro(r.b.winst));
+    set("#b-totaal", euro(r.b.totaal)); set("#b-winst", euro(r.b.winst));
     set("#b-pct", pct(r.b.winst_pct_op_kosten)); set("#b-marge", pct(r.b.marge_pct_op_verkoop));
     ["#b-winst", "#b-pct"].forEach(id => $(id).classList.toggle("neg", r.b.winst < 0));
-  } else ["#b-stuk", "#b-winst", "#b-pct", "#b-marge"].forEach(id => set(id, "-"));
+  } else ["#b-totaal", "#b-winst", "#b-pct", "#b-marge"].forEach(id => set(id, "-"));
+  const nB = r.aantal || 1, eenhB = $("#eenheid").value === "set" ? (nB === 1 ? "set" : "sets") : (nB === 1 ? "stuk" : "stuks");
+  set("#b-aantal", `(${nB} ${eenhB})`);
   $("#uur-card").classList.toggle("hidden", !r.uur);
   if (r.uur) {
     const u = (v) => v === null || v === undefined ? "vul ontwerptijd in" : euro(v) + " /uur";
@@ -702,7 +706,7 @@ $("#fout-auto").onclick = () => {
 };
 const EMPTY_INPUT = { print_min: 0, stuks_per_plaat: 1, eenheid: "stuk", onderdelen_per_set: 2, foutmarge_pct: 0, ontwerp_min: 0, verwacht_aantal: 1,
                       testprint_min: 0, testprint_gram: 0, zelf_ontworpen: false, filaments: [], toebehoren: [] };
-$("#calc-clear").onclick = () => setInput({ input: EMPTY_INPUT, aantal: 1, winst_pct: 25, vaste_prijs: 0, prijs_bron: "A" });
+$("#calc-clear").onclick = () => setInput({ input: EMPTY_INPUT, aantal: 1, winst_pct: 25, vaste_prijs_stuk: 0, prijs_bron: "A" });
 
 $("#save-product").onclick = async () => {
   const p = calcPayload();
@@ -714,7 +718,7 @@ $("#save-product").onclick = async () => {
 
 $("#to-doc").onclick = async () => {
   await doCalc();
-  if ($("#prijs_bron").value === "B" && !lastCalc.b) { toast("Vul bij B een totaalprijs in"); return; }
+  if ($("#prijs_bron").value === "B" && !lastCalc.b) { toast("Vul bij B een prijs per stuk in"); return; }
   await addLineToDoc(omschrijving($("#naam").value.trim() || "Custom 3D print", currentInput()), lastCalc.aantal, lastCalc.prijs_per_stuk);
 };
 

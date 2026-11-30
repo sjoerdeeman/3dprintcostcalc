@@ -292,7 +292,11 @@ def compute(d, s=None):
     r = calc.bereken(inp, s)
     n = max(1, int(d.get("aantal", 1) or 1))
     a = calc.verkoop_uit_marge(r.kostprijs_per_stuk, n, float(d.get("winst_pct", 0) or 0))
-    vp = float(d.get("vaste_prijs", 0) or 0)
+    # B: vaste prijs per stuk (oudere producten: vaste_prijs = totaalprijs voor het aantal)
+    if d.get("vaste_prijs_stuk") is not None:
+        vp = float(d.get("vaste_prijs_stuk") or 0) * n
+    else:
+        vp = float(d.get("vaste_prijs", 0) or 0)
     b = calc.marge_uit_prijs(r.kostprijs_per_stuk, n, vp) if vp > 0 else None
 
     uur = None
@@ -332,7 +336,7 @@ def save_product():
     naam = (d.get("naam") or "").strip()
     if not naam:
         return jsonify(error="Productnaam ontbreekt"), 400
-    data = {k: d.get(k) for k in ("input", "aantal", "winst_pct", "vaste_prijs", "prijs_bron")}
+    data = {k: d.get(k) for k in ("input", "aantal", "winst_pct", "vaste_prijs_stuk", "prijs_bron")}
     with LOCK:
         pid = store.save_product(naam, data, d.get("id"))
     logboek("product opgeslagen", naam)

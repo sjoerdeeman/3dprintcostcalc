@@ -283,7 +283,7 @@ def marge_uit_prijs(kostprijs_per_stuk, aantal, totaalprijs):
     marge = (winst / totaalprijs * 100.0) if totaalprijs > 0 else 0.0  # winst als deel van verkoopprijs
     return {"kosten": kosten, "winst": winst, "winst_pct_op_kosten": opslag,
             "marge_pct_op_verkoop": marge,
-            "prijs_per_stuk": totaalprijs / aantal if aantal else 0.0}
+            "prijs_per_stuk": totaalprijs / aantal if aantal else 0.0, "totaal": totaalprijs}
 
 
 def uurtarief(winst, ontwerp_min):
