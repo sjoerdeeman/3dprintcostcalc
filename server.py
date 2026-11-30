@@ -32,6 +32,12 @@ def body():
 # ====================================================================== pagina's
 
 @app.get("/")
+def welkom():
+    """Welkomstpagina voor bezoekers; de rekentool zelf staat op /app."""
+    return render_template("welcome.html", version=VERSION)
+
+
+@app.get("/app")
 def index():
     return render_template("index.html", version=VERSION)
 

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printkosten – weet wat je 3D-print kost</title>
+<meta name="description" content="Bereken in seconden de echte kostprijs en verkoopprijs van je 3D-prints, rechtstreeks uit Bambu Studio. Voor makers, kleine bedrijven en iedereen die 3D-prints verkoopt.">
+<link rel="stylesheet" href="/static/welcome.css?v={{ version }}">
+</head>
+<body>
+
+<!-- ============================================================ NAVIGATIE -->
+<nav class="top">
+  <div class="wrap">
+    <a href="/" class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="#1f7a4d"/><path d="M10 22V10h6.5a4 4 0 0 1 0 8H10" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22.5" cy="22" r="2" fill="#7fe0ad"/></svg>
+      Printkosten
+    </a>
+    <div class="nav-links">
+      <a href="#hoe">Hoe het werkt</a>
+      <a href="#voor-wie">Voor wie</a>
+      <a href="#functies">Functies</a>
+      <a href="/app" class="btn small">Open de app</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============================================================ HERO -->
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <span class="pill">Voor iedereen die 3D-prints verkoopt</span>
+      <h1>Weet precies wat je print <em>kost</em>,<br>en wat je eraan <em>verdient</em>.</h1>
+      <p class="lead">Je slicet in Bambu Studio en drukt op opslaan. Printkosten neemt filament, afval,
+        printtijd, stroom en slijtage van je printer automatisch over en geeft je een eerlijke
+        kostprijs en verkoopprijs. Van één sleutelhanger tot een volle plaat.</p>
+      <div class="cta-row">
+        <a href="/app" class="btn big">Begin met rekenen →</a>
+        <a href="#hoe" class="btn ghost big">Zo werkt het</a>
+      </div>
+      <ul class="checks">
+        <li>Exact dezelfde grammen als je slicer</li>
+        <li>Offerte en factuur in één klik</li>
+        <li>Draait op je eigen server</li>
+      </ul>
+    </div>
+
+    <div class="hero-visual" aria-hidden="true">
+      <!-- Printer-illustratie -->
+      <svg class="printer" viewBox="0 0 360 340">
+        <defs>
+          <linearGradient id="frame" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3b4350"/><stop offset="1" stop-color="#232830"/></linearGradient>
+          <linearGradient id="glass" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity=".03"/></linearGradient>
+          <linearGradient id="print" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7fe0ad"/><stop offset="1" stop-color="#1f7a4d"/></linearGradient>
+        </defs>
+        <rect x="40" y="20" width="280" height="290" rx="22" fill="url(#frame)"/>
+        <rect x="58" y="38" width="244" height="230" rx="12" fill="#151a20"/>
+        <rect x="58" y="38" width="244" height="230" rx="12" fill="url(#glass)"/>
+        <!-- rails + kop -->
+        <rect x="70" y="70" width="220" height="6" rx="3" fill="#4a5361"/>
+        <g class="head">
+          <rect x="150" y="60" width="48" height="34" rx="7" fill="#e9ecef"/>
+          <rect x="158" y="68" width="32" height="6" rx="3" fill="#1f7a4d"/>
+          <path d="M168 94h12l-6 10z" fill="#c5ccd4"/>
+        </g>
+        <!-- printbed + object dat groeit -->
+        <rect x="80" y="236" width="200" height="10" rx="3" fill="#2f3640"/>
+        <g class="layers">
+          <rect x="128" y="226" width="104" height="10" rx="2" fill="url(#print)"/>
+          <rect x="134" y="216" width="92" height="10" rx="2" fill="url(#print)" opacity=".95"/>
+          <rect x="142" y="206" width="76" height="10" rx="2" fill="url(#print)" opacity=".9"/>
+          <rect x="152" y="196" width="56" height="10" rx="2" fill="url(#print)" opacity=".85"/>
+          <rect x="164" y="186" width="32" height="10" rx="2" fill="url(#print)" opacity=".8"/>
+        </g>
+        <!-- display -->
+        <rect x="128" y="280" width="104" height="16" rx="5" fill="#151a20"/>
+        <rect x="134" y="286" width="60" height="4" rx="2" fill="#7fe0ad"/>
+        <!-- spoel -->
+        <g transform="translate(300 120)">
+          <circle r="34" fill="#e9ecef"/><circle r="26" fill="#ffffff"/><circle r="26" fill="none" stroke="#d0d5db" stroke-width="2" stroke-dasharray="3 4"/>
+          <circle r="9" fill="#c5ccd4"/>
+        </g>
+        <path d="M300 154 C 300 200, 250 40, 174 66" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity=".9"/>
+      </svg>
+
+      <!-- Zwevende prijskaart -->
+      <div class="float-card price">
+        <div class="fc-title">Cosmic rune magneet 40mm</div>
+        <div class="fc-row"><span>Filament product</span><b>4,10 g</b></div>
+        <div class="fc-row muted"><span>Purged · Tower</span><b>2,26 g</b></div>
+        <div class="fc-row"><span>Printtijd</span><b>00:23:31</b></div>
+        <div class="fc-line"></div>
+        <div class="fc-row big"><span>Kostprijs</span><b>€ 0,28</b></div>
+        <div class="fc-row big green"><span>Verkoopprijs</span><b>€ 0,36</b></div>
+      </div>
+      <div class="float-card chip">
+        <span class="dot"></span> Slice ontvangen uit Bambu Studio
+      </div>
+    </div>
+  </div>
+  <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40 C 360 100, 1080 -20, 1440 40 L1440 80 L0 80 Z" fill="#f6f7f9"/></svg>
+</header>
+
+<!-- ============================================================ VERHAAL -->
+<section class="story">
+  <div class="wrap narrow">
+    <h2>Van hobby naar handel, zonder giswerk</h2>
+    <p>Het begint vaak klein. Een vriend wil ook zo'n sleutelhanger, een collega vraagt om een
+      onderdeel, iemand op de markt wil er tien. Vervolgens komt de vraag die iedere maker kent:
+      <strong>"Wat kost dat?"</strong></p>
+    <p>Dan ga je rekenen: hoeveel gram filament, wat kostte die rol ook alweer, hoe lang draait de
+      printer, en wat doe je met het filament dat bij elke kleurwissel verloren gaat? Al snel noem
+      je een bedrag dat "wel ongeveer goed zal zijn". Soms is dat te duur en blijft het stil, vaker is het
+      te goedkoop en print je eigenlijk gratis.</p>
+    <p class="highlight">Printkosten haalt dat giswerk weg. Je krijgt de getallen die je slicer
+      al kent, aangevuld met alles wat je slicer niet uitrekent: stroom, slijtage van je printer, een
+      foutmarge en je winst. Zo krijg je een prijs die je met vertrouwen kunt noemen.</p>
+  </div>
+</section>
+
+<!-- ============================================================ HOE HET WERKT -->
+<section id="hoe" class="steps-section">
+  <div class="wrap">
+    <span class="eyebrow">Hoe het werkt</span>
+    <h2>Drie stappen. Geen overtypen.</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-icon">
+          <svg viewBox="0 0 64 64"><rect x="8" y="12" width="48" height="36" rx="6" fill="#e8f4ee"/><path d="M18 40l8-10 7 7 6-8 7 11" fill="none" stroke="#1f7a4d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="50" width="16" height="4" rx="2" fill="#1f7a4d"/></svg>
+        </div>
+        <span class="step-nr">1</span>
+        <h3>Slice in Bambu Studio</h3>
+        <p>Zoals je altijd doet. Een klein script leest na het slicen het filament, de kleuren, de objecten en de printtijd uit.</p>
+      </div>
+      <div class="step">
+        <div class="step-icon">
+          <svg viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="8" fill="#e8f4ee"/><path d="M20 10v14h22V10" fill="#1f7a4d" opacity=".25"/><rect x="20" y="34" width="24" height="14" rx="2" fill="#1f7a4d"/><text x="32" y="44.5" font-size="8" font-weight="700" text-anchor="middle" fill="#fff" font-family="system-ui,Segoe UI,Arial">Ctrl S</text></svg>
+        </div>
+        <span class="step-nr">2</span>
+        <h3>Druk op opslaan</h3>
+        <p>De slice verschijnt meteen op de site, met de echte namen van je objecten. Op de gram gelijk aan wat Bambu Studio laat zien.</p>
+      </div>
+      <div class="step">
+        <div class="step-icon">
+          <svg viewBox="0 0 64 64"><path d="M12 30V14a2 2 0 0 1 2-2h16l22 22-18 18L12 30z" fill="#e8f4ee" stroke="#1f7a4d" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="22" r="4" fill="#1f7a4d"/><text x="36" y="40" font-size="12" font-weight="800" text-anchor="middle" fill="#1f7a4d" font-family="system-ui,Segoe UI,Arial">€</text></svg>
+        </div>
+        <span class="step-nr">3</span>
+        <h3>Prijs, offerte, klaar</h3>
+        <p>Kies het object, vul je winstmarge in en zet het met één klik op een offerte of factuur. Of sla het op als vast product.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ VOOR WIE -->
+<section id="voor-wie" class="who">
+  <div class="wrap">
+    <span class="eyebrow">Voor wie</span>
+    <h2>Voor iedereen die geld vraagt voor een print</h2>
+    <div class="who-grid">
+      <article class="who-card">
+        <svg viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="14" fill="#e8f4ee"/><circle cx="60" cy="34" r="14" fill="#1f7a4d"/><path d="M34 76c2-16 13-24 26-24s24 8 26 24" fill="#1f7a4d"/><rect x="82" y="16" width="20" height="14" rx="3" fill="#7fe0ad"/><path d="M86 23h12" stroke="#1f7a4d" stroke-width="2"/></svg>
+        <h3>Particulieren & makers</h3>
+        <p>Je print voor vrienden, familie of via Marktplaats en Etsy. Je wilt geen winkel beginnen, maar je wilt ook niet stiekem bijbetalen. Met Printkosten weet je in een paar seconden wat een eerlijke prijs is.</p>
+        <ul><li>Snel een prijs voor een vriend</li><li>Geen verborgen kosten meer</li><li>Gratis op je eigen server</li></ul>
+      </article>
+      <article class="who-card featured">
+        <span class="tag">Meest gekozen</span>
+        <svg viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="14" fill="#1f7a4d"/><rect x="22" y="30" width="76" height="46" rx="6" fill="#ffffff"/><path d="M18 34l10-16h64l10 16z" fill="#7fe0ad"/><rect x="34" y="46" width="16" height="30" rx="2" fill="#1f7a4d"/><rect x="60" y="44" width="26" height="14" rx="2" fill="#e8f4ee"/></svg>
+        <h3>Kleine bedrijven & zzp'ers</h3>
+        <p>Je verkoopt prints als (bij)baan: op markten, in je webshop of op bestelling. Je hebt een vaste productlijst, offertes en facturen met je eigen gegevens nodig.</p>
+        <ul><li>Productcatalogus met vaste prijzen</li><li>Offertes en facturen met btw</li><li>Staffelkorting en sets</li></ul>
+      </article>
+      <article class="who-card">
+        <svg viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="14" fill="#e8f4ee"/><rect x="14" y="40" width="26" height="36" rx="3" fill="#1f7a4d" opacity=".55"/><rect x="47" y="22" width="26" height="54" rx="3" fill="#1f7a4d"/><rect x="80" y="32" width="26" height="44" rx="3" fill="#1f7a4d" opacity=".75"/><path d="M14 18l22 8 22-12 26 6 22-8" fill="none" stroke="#7fe0ad" stroke-width="3" stroke-linecap="round"/></svg>
+        <h3>Middelgrote bedrijven</h3>
+        <p>Je draait een printfarm of maakt onderdelen voor klanten. Je wilt dat iedere prijs op dezelfde manier wordt uitgerekend, of een collega de offerte maakt of jij.</p>
+        <ul><li>Eén vaste rekenmethode voor iedereen</li><li>Volle platen en meerdere objecten</li><li>Je eigen tarieven per printer</li></ul>
+      </article>
+    </div>
+    <p class="who-footer">Of je nu één print per maand verkoopt of honderd per week: als je er geld voor vraagt, wil je weten wat hij kost.</p>
+  </div>
+</section>
+
+<!-- ============================================================ FUNCTIES -->
+<section id="functies" class="features">
+  <div class="wrap">
+    <span class="eyebrow">Functies</span>
+    <h2>Alles wat in de prijs hoort, en niets dat je zelf moet uitzoeken</h2>
+    <div class="feat-grid">
+      <div class="feat"><div class="fi">⚖️</div><h3>Op de gram gelijk aan je slicer</h3><p>Model, purged en prime tower per kleur, precies zoals in het Slicing Result van Bambu Studio.</p></div>
+      <div class="feat"><div class="fi">🧩</div><h3>Per object op de plaat</h3><p>Staan er vijf verschillende objecten op één plaat? Vink aan welk object je verkoopt. Afval en printtijd worden eerlijk verdeeld.</p></div>
+      <div class="feat"><div class="fi">♻️</div><h3>Afval telt mee</h3><p>Filament dat bij kleurwissels wordt doorgespoeld en de prime tower staan apart in de kostprijs, zodat je ziet wat meerkleurenprints echt kosten.</p></div>
+      <div class="feat"><div class="fi">⚡</div><h3>Stroom en slijtage</h3><p>Printtijd wordt omgerekend naar stroomkosten en afschrijving van je printer, met je eigen tarieven.</p></div>
+      <div class="feat"><div class="fi">🧾</div><h3>Offerte en factuur</h3><p>Zet een berekening met één klik op een offerte of factuur, met je bedrijfsgegevens, btw en korting.</p></div>
+      <div class="feat"><div class="fi">🏷️</div><h3>Winstmarge of vaste prijs</h3><p>Vul een winstpercentage in, of een vaste prijs en zie meteen hoeveel je overhoudt.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ VOORBEELD -->
+<section class="example">
+  <div class="wrap example-grid">
+    <div>
+      <span class="eyebrow light">Een echt voorbeeld</span>
+      <h2>Een magneet van 4 gram. Wat kost die nou echt?</h2>
+      <p>Een tweekleurige rune-magneet van 40 mm lijkt bijna gratis: 4,10 gram filament. Maar er wordt
+        tijdens het printen ook 2,26 gram doorgespoeld en in de prime tower gelegd. Dat is meer dan
+        de helft extra, en die kosten zie je alleen als je ze meerekent.</p>
+      <p>Printkosten telt alles mee: filament, afval, 23 minuten stroom en slijtage, plus een
+        foutmarge voor mislukte prints. Zo kom je op een kostprijs van € 0,28. Met 25% winst verkoop
+        je hem voor € 0,36, en weet je zeker dat je er niet op toelegt.</p>
+      <a href="/app" class="btn big light">Reken je eigen print uit →</a>
+    </div>
+    <div class="bars" aria-label="Opbouw kostprijs">
+      <div class="bar-row"><span>Filament product</span><div class="bar"><i style="width:32%"></i></div><b>€ 0,09</b></div>
+      <div class="bar-row"><span>Afval (purged + tower)</span><div class="bar"><i style="width:18%"></i></div><b>€ 0,05</b></div>
+      <div class="bar-row"><span>Stroom</span><div class="bar"><i style="width:8%"></i></div><b>€ 0,02</b></div>
+      <div class="bar-row"><span>Afschrijving printer</span><div class="bar"><i style="width:25%"></i></div><b>€ 0,07</b></div>
+      <div class="bar-row"><span>Foutmarge</span><div class="bar"><i style="width:17%"></i></div><b>€ 0,05</b></div>
+      <div class="bar-total"><span>Kostprijs per stuk</span><b>€ 0,28</b></div>
+      <div class="bar-total green"><span>Verkoopprijs (25% winst)</span><b>€ 0,36</b></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CTA -->
+<section class="final">
+  <div class="wrap narrow center">
+    <h2>Je volgende print verdient een eerlijke prijs.</h2>
+    <p>Open de app, slice in Bambu Studio en druk op opslaan. Binnen een minuut weet je wat je print kost.</p>
+    <a href="/app" class="btn big">Open Printkosten →</a>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Printkosten · kostprijs en verkoopprijs voor 3D-prints</span>
+    <span class="muted">v{{ version }}</span>
+  </div>
+</footer>
+</body>
+</html>
