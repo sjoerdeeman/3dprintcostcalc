@@ -47,6 +47,9 @@ if not SERVER_URL:
     except OSError:
         pass
 
+# Alleen het adres van de site, zonder pagina erachter: 'https://site.nl/app/' -> 'https://site.nl'
+SERVER_URL = re.sub(r"/+(app|login|download)?/*$", "", (SERVER_URL or "").strip())
+
 # Sleutel van je profiel (Printkosten -> Account -> api_key.txt), naast dit script.
 try:
     API_KEY = (Path(__file__).resolve().parent / "api_key.txt").read_text(encoding="utf-8-sig").strip()

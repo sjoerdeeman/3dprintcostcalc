@@ -147,7 +147,7 @@
   // server_url.txt maken van het adres in het invoerveld
   document.getElementById("url-file").addEventListener("click", e => {
     e.preventDefault();
-    const url = document.getElementById("server-url").value.trim().replace(/\/+$/, "");
+    const url = document.getElementById("server-url").value.trim().replace(/\/+(app|login|download)?\/*$/, "");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([url], { type: "text/plain" }));
     a.download = "server_url.txt";
