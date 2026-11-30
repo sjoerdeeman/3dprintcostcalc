@@ -559,10 +559,11 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
                 if van < n and naar < n:
                     vol = matrix[van * n + naar] * mult                       # mm3
                     flush[naar] = flush.get(naar, 0.0) + vol / 1000.0 * (at(densities, naar) or 1.24)
-            # Alleen gebruiken als het klopt met het totaal (anders: rest-methode)
-            if any(flush.get(i, 0.0) + tower.get(i, 0.0) > totaal[i] + 0.02 for i in slots):
-                flush = None
-        purged_bron = "flush-tabel" if flush is not None else "rest (totaal - model - tower)"
+        # LET OP: getoetst aan een echte slice komt de flush-tabel NIET uit op 'Purged' van
+        # Bambu Studio (die rekent er nog iets bij). Alleen ter controle bewaren, niet gebruiken.
+        flush_tabel = {str(i + 1): round(g, 3) for i, g in (flush or {}).items()}
+        flush = None
+        purged_bron = "rest (totaal - model - tower)"
         if flush is not None:
             # model per filament = totaal - purged - tower; objecten naar verhouding bijstellen
             for i in slots:
@@ -601,6 +602,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "totaal_gram": total_g,
         "verbruik_per_filament": verbruik,     # zoals Bambu: model / purged / tower / totaal
         "purged_bron": purged_bron if objecten else None,
+        "purged_flush_tabel": flush_tabel if objecten else None,      # alleen ter controle
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,

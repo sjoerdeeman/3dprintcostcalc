@@ -158,5 +158,36 @@ def main():
         print("\n(bambu_export.py niet gevonden of fout:", ex, ")")
 
 
+def dump_wissel(path, out):
+    """Schrijf de G-code rond de eerste kleurwissel tijdens het printen naar een bestand,
+    plus welke commentaar-markeringen er in de G-code voorkomen (bijv. FLUSH_START)."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    tags = {}
+    for l in lines:
+        m = re.match(r"^;\s*([A-Z][A-Z0-9_]{3,})\b", l.strip())
+        if m and "=" not in l:
+            tags[m.group(1)] = tags.get(m.group(1), 0) + 1
+    start = next((i for i, l in enumerate(lines) if "MACHINE_START_GCODE_END" in l.upper()), 0)
+    m620 = [i for i, l in enumerate(lines) if re.match(r"^M620 S\d+A", l.strip()) and i > start]
+    res = ["Markeringen in de G-code (aantal):"]
+    res += [f"   {k}: {v}" for k, v in sorted(tags.items())]
+    if m620:
+        a = m620[0]
+        b = next((i for i in range(a, len(lines)) if re.match(r"^M621 S\d+A", lines[i].strip())), a + 80)
+        res.append(f"\nEerste kleurwissel tijdens het printen (regel {a - 30}..{b + 60}):")
+        for i in range(max(0, a - 30), min(len(lines), b + 61)):
+            res.append(f"{i + 1:6}: {lines[i]}")
+    out.write_text("\n".join(res), encoding="utf-8")
+    print(f"\nG-code rond de eerste kleurwissel opgeslagen in: {out}")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) <= 1:
+        try:
+            s = sorted(PRINTLOG.glob("*/slice.json"), key=lambda p: p.stat().st_mtime)[-1]
+            g = Path(json.loads(s.read_text(encoding="utf-8"))["gcode_bestand"])
+            if g.is_file():
+                dump_wissel(g, PRINTLOG / "wissel.txt")
+        except Exception as ex:
+            print("(wissel.txt niet gemaakt:", ex, ")")
     main()
