@@ -93,6 +93,7 @@ class CalcResult:
     filament: float = 0.0        # per plaat (product, zonder afval)
     filament_afval: float = 0.0  # per plaat (purge / prime tower / prime line)
     gram_afval: float = 0.0
+    gram_product: float = 0.0    # per plaat, zonder afval
     afschrijving: float = 0.0    # per plaat
     foutmarge: float = 0.0       # per plaat
     plaat_totaal: float = 0.0
@@ -124,6 +125,7 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
             r.gram_afval += f.gram
         else:
             r.filament += f.gram * ppg
+            r.gram_product += f.gram
         r.totaal_gram += f.gram
 
     basis = r.stroom + r.filament + r.filament_afval + r.afschrijving

@@ -79,4 +79,5 @@ input[type=color] { padding: 2px; width: 38px; height: 34px; cursor: pointer; }
 
 tr.afval td { background: #fbf6ee; }
 tr.afval-row td { color: var(--muted); font-style: italic; }
+tr.totaal-row td { font-weight: 600; border-top: 2px solid var(--line); }
 .tag.afval { background: #f6e3c6; color: #7a4a0b; }

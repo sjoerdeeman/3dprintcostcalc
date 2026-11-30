@@ -216,7 +216,8 @@ async function doCalc() {
   const set = (id, v) => $(id).textContent = v;
   set("#r-filament", euro(k.filament)); set("#r-stroom", euro(k.stroom));
   set("#r-afval", euro(k.filament_afval));
-  set("#r-afval-g", k.gram_afval ? `(${k.gram_afval.toLocaleString("nl-NL", { maximumFractionDigits: 2 })} g)` : "");
+  set("#r-afval-g", k.gram_afval ? `(${gram2(k.gram_afval)})` : "");
+  set("#r-filament-g", k.gram_product ? `(${gram2(k.gram_product)})` : "");
   set("#r-afschrijving", euro(k.afschrijving)); set("#r-foutmarge", euro(k.foutmarge));
   set("#r-plaat", euro(k.plaat_totaal)); set("#r-perstuk", euro(k.per_stuk_print));
   set("#r-test", $("#zelf_ontworpen").checked ? euro(k.testprint_per_stuk) : "-");
@@ -378,7 +379,11 @@ function renderObjecten(objs, afval) {
       <td class="r">${gram2(o.gram)}</td></tr>`).join("") +
     ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: ${afvalLabel(afval)}</td>
       <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
-      <td class="r">${gram2(afval.reduce((a, r) => a + (r.gram || 0), 0))}</td></tr>` : "");
+      <td class="r">${gram2(afval.reduce((a, r) => a + (r.gram || 0), 0))}</td></tr>` : "") +
+    // Totaal van de hele plaat (objecten + afval), zoals 'Total' in Bambu Studio
+    `<tr class="totaal-row"><td></td><td>Totaal plaat</td><td></td>
+      <td class="r">${gram2(sliceObjecten.reduce((a, o) => a + (+o.gram || 0), 0) +
+                             (afval || []).reduce((a, r) => a + (+r.gram || 0), 0))}</td></tr>`;
   $$("#obj-table input").forEach(i => i.addEventListener("change", () => applySlice(false)));
 }
 // Objectnamen ontbreken (oranje tip)? Zodra de gebruiker naar Bambu Studio gaat om op Ctrl+S
