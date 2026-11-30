@@ -47,6 +47,7 @@
       <div class="card">
         <h2>Print</h2>
         <label>Productnaam <input id="naam" placeholder="bijv. Slayer helm sleutelhanger"></label>
+        <label>Printer <select id="printer_id"></select></label>
         <div class="grid2">
           <label>Printtijd (uu:mm:ss) <input id="print_min" type="text" inputmode="numeric" placeholder="00:23:30" value="00:00:00"></label>
           <label>Eenheid
@@ -91,7 +92,7 @@
           <tr><td>Filament product (plaat) <span class="hint" id="r-filament-g"></span></td><td id="r-filament"></td></tr>
           <tr><td>Filament afval: purged + prime tower <span class="hint" id="r-afval-g"></span></td><td id="r-afval"></td></tr>
           <tr><td>Stroom (plaat) <span class="hint" id="r-stroom-kwh"></span></td><td id="r-stroom"></td></tr>
-          <tr><td>Printer afschrijving (plaat)</td><td id="r-afschrijving"></td></tr>
+          <tr><td>Printer afschrijving (plaat) <span class="hint" id="r-printer"></span></td><td id="r-afschrijving"></td></tr>
           <tr><td>Foutmarge (plaat)</td><td id="r-foutmarge"></td></tr>
           <tr class="sub"><td>Totaal per plaat</td><td id="r-plaat"></td></tr>
           <tr><td>Print per <span class="u">stuk</span></td><td id="r-perstuk"></td></tr>
@@ -231,29 +232,46 @@
   <div class="cols">
     <div class="col">
       <div class="card">
+        <h2>Printers</h2>
+        <p class="hint">Voeg al je printers toe. Bij een calculatie kies je op welke printer je print;
+          de <b>standaardprinter</b> staat daar vooraf ingevuld.</p>
+        <datalist id="printer-lijst"></datalist>
+        <div id="printer-blokken"></div>
+        <button id="printer-add" class="ghost" type="button">+ Printer toevoegen</button>
+      </div>
+      <template id="printer-tpl">
+        <div class="printer-blok">
+          <div class="pb-kop">
+            <label class="check pb-std"><input type="radio" name="std-printer"> Standaardprinter</label>
+            <button class="x pb-del" type="button" title="Printer verwijderen">✕</button>
+          </div>
+          <div class="grid2">
+            <label>Printer <input class="p-naam" list="printer-lijst" placeholder="Kies uit de lijst of typ je printer" autocomplete="off"></label>
+            <label>Aanschafprijs printer (€) <input class="p-prijs" type="number" step="0.01"></label>
+            <label>Gebruik <select class="p-profiel"></select></label>
+            <span></span>
+            <label>Uren per week dat deze printer print
+              <input class="p-uw" type="number" step="1" min="0" placeholder="bijv. 8">
+              <small class="veld-uitleg">Gemiddeld, inclusief nachtelijke prints. Niet de tijd dat de printer aan staat.</small></label>
+            <label>Terugverdienen in (jaren)
+              <input class="p-jr" type="number" step="0.5" min="0" placeholder="bijv. 3">
+              <small class="veld-uitleg">Na hoeveel jaar de printer betaald moet zijn uit je prints.</small></label>
+            <label class="lbl-lev">Verwachte levensduur (uur) <input class="p-lev" type="number">
+              <small class="veld-melding"></small></label>
+            <label class="lbl-watt">Gemiddeld verbruik printer (W) <input class="p-watt" type="number">
+              <small class="veld-melding"></small></label>
+          </div>
+          <p class="hint p-uitleg"></p>
+          <p class="hint">Afschrijving per minuut: <b class="p-afschr"></b></p>
+        </div>
+      </template>
+      <div class="card">
         <h2>Kosten</h2>
         <div class="grid2">
-          <label>Printer <input id="s-printer_model" list="printer-lijst" placeholder="Kies uit de lijst of typ je printer" autocomplete="off">
-            <datalist id="printer-lijst"></datalist></label>
-          <label>Aanschafprijs printer (€) <input id="s-printer_prijs" type="number" step="0.01"></label>
-          <label>Gebruik <select id="s-gebruik_profiel"></select></label>
-          <span></span>
-          <label>Uren per week dat je printer print
-            <input id="s-gebruik_uur_per_week" type="number" step="1" min="0" placeholder="bijv. 8">
-            <small class="veld-uitleg">Gemiddeld, inclusief nachtelijke prints. Niet de tijd dat de printer aan staat.</small></label>
-          <label>Terugverdienen in (jaren)
-            <input id="s-gebruik_jaren" type="number" step="0.5" min="0" placeholder="bijv. 3">
-            <small class="veld-uitleg">Na hoeveel jaar de printer betaald moet zijn uit je prints.</small></label>
-          <label id="lbl-levensduur">Verwachte levensduur (uur) <input id="s-printer_levensduur_uur" type="number">
-            <small class="veld-melding"></small></label>
-          <label id="lbl-watt">Gemiddeld verbruik printer (W) <input id="s-printer_watt" type="number">
-            <small class="veld-melding"></small></label>
           <label>Stroomprijs per kWh (€) <input id="s-kwh_prijs" type="number" step="0.001"></label>
           <label>BTW % (0 = geen btw) <input id="s-btw_pct" type="number" step="0.1"></label>
           <label>Prijs onbekend filament (€/kg) <input id="s-standaard_filament_prijs" type="number" step="0.01"></label>
         </div>
-        <p class="hint" id="s-printer-uitleg"></p>
-        <p class="hint">Afschrijving per minuut: <b id="s-afschr"></b></p>
       </div>
       <div class="card">
         <h2>Foutmarge-staffel</h2>

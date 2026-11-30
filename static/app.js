@@ -38,10 +38,9 @@ function showTab(name) {
 }
 
 // ====================================================================== instellingen
-// Printerlijst (static/printers.json): verbruik en technische levensduur per model, en
-// gebruiksprofielen (uren per week, terugverdienjaren) om de levensduur uit te rekenen.
-// Je kunt ook zelf een printer typen; dan moet je verbruik en levensduur zelf invullen
-// (die velden lichten oranje op).
+// Printers (Instellingen). Per printer een blok met merk/model (kiezen uit static/printers.json
+// of zelf typen), aanschafprijs, gebruik (uren per week, terugverdienjaren), levensduur en
+// verbruik. Bij een zelf getypte printer lichten verbruik en levensduur oranje op.
 let PRINTERS = null;
 const nlNum = n => Number(n).toLocaleString("nl-NL");
 async function loadPrinters() {
@@ -50,21 +49,29 @@ async function loadPrinters() {
   catch { PRINTERS = { printers: [], gebruik: {} }; }
   $("#printer-lijst").innerHTML = PRINTERS.printers
     .map(p => `<option value="${esc(p.merk + " " + p.model)}">± ${p.watt} W</option>`).join("");
-  $("#s-gebruik_profiel").innerHTML = `<option value="">– kies –</option>` +
-    Object.entries(PRINTERS.gebruik).map(([k, g]) => `<option value="${k}">${esc(g.label)}</option>`).join("");
   return PRINTERS;
 }
-function gekozenPrinter() {
-  const naam = $("#s-printer_model").value.trim().toLowerCase();
+const profielOpties = () => `<option value="">– kies –</option>` +
+  Object.entries(PRINTERS.gebruik).map(([k, g]) => `<option value="${k}">${esc(g.label)}</option>`).join("");
+function bekendePrinter(blk) {
+  const naam = $(".p-naam", blk).value.trim().toLowerCase();
   return (PRINTERS?.printers || []).find(p => (p.merk + " " + p.model).toLowerCase() === naam) || null;
 }
-const eigenPrinter = () => !!$("#s-printer_model").value.trim() && !gekozenPrinter();
-
-// Oranje velden + meldingen bij een zelf getypte printer
-function printerMeldingen() {
-  const eigen = eigenPrinter();
-  const watt = num($("#s-printer_watt").value), lev = num($("#s-printer_levensduur_uur").value);
-  const lw = $("#lbl-watt"), ll = $("#lbl-levensduur");
+function printerBlokBijwerken(blk) {
+  const p = bekendePrinter(blk), eigen = !!$(".p-naam", blk).value.trim() && !p;
+  const uw = num($(".p-uw", blk).value), jr = num($(".p-jr", blk).value);
+  const watt = num($(".p-watt", blk).value), lev = num($(".p-lev", blk).value);
+  const delen = [];
+  if (p) delen.push(`${p.merk} ${p.model}: ruim geschat ± ${p.watt} W tijdens printen, technisch ± ${nlNum(p.max_uur)} printuren.`);
+  if (uw > 0 && jr > 0) {
+    const uur = Math.round(uw * 52 * jr);
+    delen.push(`Levensduur: ${nlNum(uw)} uur/week × 52 weken × ${nlNum(jr)} jaar = ${nlNum(uur)} uur` +
+               (p && p.max_uur < uur ? `, maar de printer gaat technisch ± ${nlNum(p.max_uur)} uur mee, dus dat wordt het.` : "."));
+  }
+  $(".p-uitleg", blk).textContent = delen.join(" ") + (delen.length ? " Dit zijn schattingen; je kunt elke waarde zelf aanpassen." : "");
+  $(".p-afschr", blk).textContent = "€ " + (lev > 0 ? num($(".p-prijs", blk).value) / (lev * 60) : 0).toFixed(4).replace(".", ",");
+  // oranje velden bij een zelf getypte printer
+  const lw = $(".lbl-watt", blk), ll = $(".lbl-lev", blk);
   lw.classList.toggle("zelf-invullen", eigen);
   ll.classList.toggle("zelf-invullen", eigen);
   $(".veld-melding", lw).textContent = !eigen ? "" : watt > 0
@@ -74,76 +81,95 @@ function printerMeldingen() {
     ? "Berekend uit je gebruik. Controleer of je printer zo lang meegaat (geen technische levensduur bekend)."
     : "Onbekende printer: vul zelf in hoeveel printuren je de printer laat meegaan.";
 }
-function printerUitleg() {
-  const p = gekozenPrinter(), uw = num($("#s-gebruik_uur_per_week").value), jr = num($("#s-gebruik_jaren").value);
-  const delen = [];
-  if (p) delen.push(`${p.merk} ${p.model}: ruim geschat ± ${p.watt} W tijdens printen, technisch ± ${nlNum(p.max_uur)} printuren.`);
-  if (uw > 0 && jr > 0) {
-    const uur = Math.round(uw * 52 * jr);
-    delen.push(`Levensduur: ${nlNum(uw)} uur/week × 52 weken × ${nlNum(jr)} jaar = ${nlNum(uur)} uur` +
-               (p && p.max_uur < uur ? `, maar de printer gaat technisch ± ${nlNum(p.max_uur)} uur mee, dus dat wordt het.` : "."));
-  }
-  $("#s-printer-uitleg").textContent = delen.join(" ") + (delen.length ? " Dit zijn schattingen; je kunt elke waarde zelf aanpassen." : "");
-  const prijs = num($("#s-printer_prijs").value), lev = num($("#s-printer_levensduur_uur").value);
-  $("#s-afschr").textContent = "€ " + (lev > 0 ? prijs / (lev * 60) : 0).toFixed(4).replace(".", ",");
-  printerMeldingen();
+// Levensduur = uren per week x 52 x jaren, nooit meer dan de technische levensduur
+function levensduurBerekenen(blk) {
+  const p = bekendePrinter(blk), uw = num($(".p-uw", blk).value), jr = num($(".p-jr", blk).value);
+  if (uw > 0 && jr > 0) $(".p-lev", blk).value = p ? Math.min(Math.round(uw * 52 * jr), p.max_uur) : Math.round(uw * 52 * jr);
+  printerBlokBijwerken(blk);
 }
-// Levensduur = uren per week x 52 x jaren, nooit meer dan de technische levensduur van de printer
-function levensduurBerekenen() {
-  const p = gekozenPrinter(), uw = num($("#s-gebruik_uur_per_week").value), jr = num($("#s-gebruik_jaren").value);
-  if (uw > 0 && jr > 0) {
-    let uur = Math.round(uw * 52 * jr);
-    if (p) uur = Math.min(uur, p.max_uur);
-    $("#s-printer_levensduur_uur").value = uur;
-  }
-  printerUitleg();
+let printerTeller = 0;
+function addPrinterBlok(pr = {}, standaard = false) {
+  const blk = $("#printer-tpl").content.firstElementChild.cloneNode(true);
+  blk.dataset.id = pr.id || ("p" + Date.now().toString(36) + (printerTeller++));
+  $(".p-profiel", blk).innerHTML = profielOpties();
+  const gp = PRINTERS.gebruik[pr.gebruik_profiel] || {};
+  $(".p-naam", blk).value = pr.naam || "";
+  $(".p-prijs", blk).value = pr.prijs ?? "";
+  $(".p-profiel", blk).value = pr.gebruik_profiel || "";
+  $(".p-uw", blk).value = pr.uur_per_week || gp.uur_per_week || "";
+  $(".p-jr", blk).value = pr.jaren || gp.jaren || "";
+  $(".p-lev", blk).value = pr.levensduur_uur ?? "";
+  $(".p-watt", blk).value = pr.watt ?? "";
+  $(".pb-std input", blk).checked = standaard;
+  const bp = bekendePrinter(blk);
+  blk.dataset.autoWatt = bp && bp.watt === +pr.watt ? pr.watt : "";
+  $(".p-naam", blk).addEventListener("input", () => {
+    const p = bekendePrinter(blk);
+    if (p) { $(".p-watt", blk).value = p.watt; blk.dataset.autoWatt = p.watt; }
+    else if (blk.dataset.autoWatt && num($(".p-watt", blk).value) === +blk.dataset.autoWatt) {
+      $(".p-watt", blk).value = ""; blk.dataset.autoWatt = "";      // hoorde bij de vorige printer
+    }
+    levensduurBerekenen(blk);
+  });
+  $(".p-profiel", blk).addEventListener("change", () => {
+    const g = PRINTERS.gebruik[$(".p-profiel", blk).value];
+    if (g && g.uur_per_week) { $(".p-uw", blk).value = g.uur_per_week; $(".p-jr", blk).value = g.jaren; }
+    else if (g) $(".p-uw", blk).focus();                          // eigen gebruik: zelf typen
+    levensduurBerekenen(blk);
+  });
+  $$(".p-uw, .p-jr", blk).forEach(i => i.addEventListener("input", () => {
+    const g = PRINTERS.gebruik[$(".p-profiel", blk).value];
+    if (!g || g.uur_per_week !== num($(".p-uw", blk).value) || g.jaren !== num($(".p-jr", blk).value))
+      $(".p-profiel", blk).value = PRINTERS.gebruik.eigen ? "eigen" : "";
+    levensduurBerekenen(blk);
+  }));
+  $$(".p-prijs, .p-lev, .p-watt", blk).forEach(i => i.addEventListener("input", () => printerBlokBijwerken(blk)));
+  $(".pb-del", blk).onclick = () => {
+    const alle = $$("#printer-blokken .printer-blok");
+    if (alle.length <= 1) { toast("Je hebt minstens één printer nodig"); return; }
+    if (!confirm(`Printer '${$(".p-naam", blk).value || "zonder naam"}' verwijderen?`)) return;
+    const wasStd = $(".pb-std input", blk).checked;
+    blk.parentNode.removeChild(blk);
+    if (wasStd) $(".pb-std input", $("#printer-blokken .printer-blok")).checked = true;
+  };
+  $("#printer-blokken").appendChild(blk);
+  printerBlokBijwerken(blk);
+  return blk;
 }
-let autoWatt = null;      // verbruik dat automatisch is ingevuld door een gekozen printer
-$("#s-printer_model").addEventListener("input", () => {
-  const p = gekozenPrinter();
-  if (p) { $("#s-printer_watt").value = p.watt; autoWatt = p.watt; }
-  else if (autoWatt !== null && num($("#s-printer_watt").value) === autoWatt) {
-    $("#s-printer_watt").value = "";        // hoorde bij de vorige printer: zelf invullen
-    autoWatt = null;
-  }
-  levensduurBerekenen();
-});
-$("#s-gebruik_profiel").addEventListener("change", () => {
-  const g = PRINTERS?.gebruik?.[$("#s-gebruik_profiel").value];
-  if (g && g.uur_per_week) {
-    $("#s-gebruik_uur_per_week").value = g.uur_per_week;
-    $("#s-gebruik_jaren").value = g.jaren;
-  } else if (g) $("#s-gebruik_uur_per_week").focus();      // eigen gebruik: zelf typen
-  levensduurBerekenen();
-});
-["#s-gebruik_uur_per_week", "#s-gebruik_jaren"].forEach(id => $(id).addEventListener("input", () => {
-  // zelf getypt en wijkt af van het gekozen profiel? dan is het 'eigen gebruik'
-  const g = PRINTERS?.gebruik?.[$("#s-gebruik_profiel").value];
-  if (!g || g.uur_per_week !== num($("#s-gebruik_uur_per_week").value) || g.jaren !== num($("#s-gebruik_jaren").value))
-    $("#s-gebruik_profiel").value = PRINTERS?.gebruik?.eigen ? "eigen" : "";
-  levensduurBerekenen();
-}));
-["#s-printer_prijs", "#s-printer_levensduur_uur", "#s-printer_watt"].forEach(id => $(id).addEventListener("input", printerUitleg));
+$("#printer-add").onclick = () => {
+  const blk = addPrinterBlok({}, !$("#printer-blokken .printer-blok"));
+  $(".p-naam", blk).focus();
+};
+function printersUitBlokken() {
+  return $$("#printer-blokken .printer-blok").map(blk => ({
+    id: blk.dataset.id, naam: $(".p-naam", blk).value.trim() || "Printer", prijs: num($(".p-prijs", blk).value),
+    levensduur_uur: num($(".p-lev", blk).value), watt: num($(".p-watt", blk).value),
+    gebruik_profiel: $(".p-profiel", blk).value, uur_per_week: num($(".p-uw", blk).value), jaren: num($(".p-jr", blk).value),
+  }));
+}
+// Printerkeuze in de calculatie (standaardprinter vooraf gekozen)
+function vulPrinterKeuze() {
+  const sel = $("#printer_id"), prev = sel.value;
+  sel.innerHTML = (state.printers || []).map(p =>
+    `<option value="${esc(p.id)}">${esc(p.naam)}${p.id === state.standaardPrinter ? " (standaard)" : ""}</option>`).join("");
+  sel.value = (state.printers || []).some(p => p.id === prev) ? prev : state.standaardPrinter;
+}
+$("#printer_id").addEventListener("change", () => recalc());
 
 async function loadSettings() {
   const j = await api("GET", "/api/settings");
   Object.assign(state, { settings: j.settings, bedrijf: j.bedrijf, app: j.app });
   const s = j.settings;
-  for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
+  for (const k of ["kwh_prijs", "btw_pct", "standaard_filament_prijs"])
     $("#s-" + k).value = s[k];
   await loadPrinters();
-  $("#s-printer_model").value = s.printer_model || "";
-  autoWatt = gekozenPrinter() && gekozenPrinter().watt === s.printer_watt ? s.printer_watt : null;
-  $("#s-gebruik_profiel").value = s.gebruik_profiel || "";
-  // uren/jaren: opgeslagen waarde, anders die van het gekozen profiel
-  const gp = PRINTERS.gebruik[s.gebruik_profiel] || {};
-  $("#s-gebruik_uur_per_week").value = s.gebruik_uur_per_week || gp.uur_per_week || "";
-  $("#s-gebruik_jaren").value = s.gebruik_jaren || gp.jaren || "";
+  Object.assign(state, { printers: j.printers, standaardPrinter: j.standaard_printer });
+  $("#printer-blokken").innerHTML = "";
+  j.printers.forEach(p => addPrinterBlok(p, p.id === j.standaard_printer));
+  vulPrinterKeuze();
   for (const k of ["offerte_geldig_dagen", "betaaltermijn_dagen", "offerte_prefix", "factuur_prefix"])
     $("#a-" + k).value = j.app[k];
   $$("[data-b]").forEach(i => i.value = j.bedrijf[i.dataset.b] || "");
-  $("#s-afschr").textContent = "€ " + j.afschrijving_per_min.toFixed(4).replace(".", ",");
-  printerUitleg();
   const fp = $("#filprice-table tbody"); fp.innerHTML = "";
   Object.entries(s.filament_prijzen).forEach(([n, p]) => addPairRow(fp, n, p));
   renderKleurTable();
@@ -189,12 +215,11 @@ $("#staffel-add").onclick = () => addPairRow($("#staffel-table tbody"), "", "", 
 
 $("#settings-save").onclick = async () => {
   const s = { ...state.settings };
-  for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
+  for (const k of ["kwh_prijs", "btw_pct", "standaard_filament_prijs"])
     s[k] = num($("#s-" + k).value);
-  s.printer_model = $("#s-printer_model").value.trim();
-  s.gebruik_profiel = $("#s-gebruik_profiel").value;
-  s.gebruik_uur_per_week = num($("#s-gebruik_uur_per_week").value);
-  s.gebruik_jaren = num($("#s-gebruik_jaren").value);
+  s.printers = printersUitBlokken();
+  const std = $$("#printer-blokken .printer-blok").find(b => $(".pb-std input", b).checked);
+  s.standaard_printer = std ? std.dataset.id : (s.printers[0] || {}).id || "";
   s.filament_prijzen = {};
   $$("#filprice-table tbody tr").forEach(tr => {
     const [n, p] = $$("input", tr).map(i => i.value);
@@ -272,6 +297,7 @@ function currentInput() {
   })).concat(state.afval || []) };     // afval wordt niet getoond maar telt wel mee
   calcFields.forEach(k => inp[k] = num($("#" + k).value));
   inp.print_min = duurNaarMin($("#print_min").value);
+  inp.printer_id = $("#printer_id").value || "";
   inp.stuks_per_plaat = Math.max(1, Math.round(inp.stuks_per_plaat));
   inp.verwacht_aantal = Math.max(1, Math.round(inp.verwacht_aantal));
   inp.zelf_ontworpen = $("#zelf_ontworpen").checked;
@@ -293,6 +319,8 @@ function setInput(p) {
   state.productId = p.id || null;
   calcFields.forEach(k => { if (inp[k] !== undefined) $("#" + k).value = inp[k]; });
   $("#print_min").value = minNaarDuur(inp.print_min || 0);
+  // printer van het product, anders (of als die niet meer bestaat) de standaardprinter
+  $("#printer_id").value = (state.printers || []).some(p => p.id === inp.printer_id) ? inp.printer_id : (state.standaardPrinter || "");
   $("#zelf_ontworpen").checked = !!inp.zelf_ontworpen;
   $("#eenheid").value = inp.eenheid || "stuk";
   updateUnits();
@@ -321,7 +349,8 @@ async function doCalc() {
   set("#r-afval", euro(k.filament_afval));
   set("#r-afval-g", k.gram_afval ? `(${gram2(k.gram_afval)})` : "");
   set("#r-filament-g", k.gram_product ? `(${gram2(k.gram_product)})` : "");
-  set("#r-afschrijving", euro(k.afschrijving)); set("#r-foutmarge", euro(k.foutmarge));
+  set("#r-afschrijving", euro(k.afschrijving));
+  set("#r-printer", k.printer_naam ? `(${k.printer_naam})` : ""); set("#r-foutmarge", euro(k.foutmarge));
   set("#r-plaat", euro(k.plaat_totaal)); set("#r-perstuk", euro(k.per_stuk_print));
   set("#r-test", $("#zelf_ontworpen").checked ? euro(k.testprint_per_stuk) : "-");
   set("#r-kostprijs", euro(k.kostprijs_per_stuk));
@@ -453,7 +482,7 @@ async function applySlice(useSliceName) {
   if (eenheid === "set" && ops > sel.length && sel.length > 1) ops = sel.length;
   lastSelCount = sel.length;
   const perPlaat = perPlaatVoor(sel.length, eenheid, ops, cur.stuks_per_plaat);
-  setInput({ naam, input: { ...cur, ...j.input, eenheid, onderdelen_per_set: ops, stuks_per_plaat: perPlaat } });
+  setInput({ naam, input: { ...cur, ...j.input, printer_id: cur.printer_id, eenheid, onderdelen_per_set: ops, stuks_per_plaat: perPlaat } });
   state.productId = null;
   return j;
 }

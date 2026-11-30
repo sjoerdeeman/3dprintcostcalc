@@ -92,3 +92,7 @@ header a.hdr-link:hover { color: #fff; }
 .veld-melding { display: none; font-size: 12px; margin-top: 3px; }
 label.zelf-invullen input { border-color: #e8a33d; background: #fff7eb; box-shadow: 0 0 0 3px rgba(232, 163, 61, .18); }
 label.zelf-invullen .veld-melding { display: block; color: var(--warn); }
+.printer-blok { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 6px; margin-bottom: 12px; background: #fafbfc; }
+.pb-kop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.pb-kop .pb-std { margin: 0; font-weight: 600; }
+.printer-blok:has(.pb-std input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-2); }

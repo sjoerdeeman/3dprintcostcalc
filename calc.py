@@ -34,6 +34,7 @@ class FilamentUse:
 
 @dataclass
 class CalcInput:
+    printer_id: str = ""                # welke printer (Instellingen); "" = standaardprinter
     print_min: float = 0.0              # printtijd van de hele plaat
     stuks_per_plaat: int = 1            # aantal stuks óf sets op die plaat
     eenheid: str = "stuk"               # "stuk" of "set"
@@ -63,8 +64,16 @@ class CalcInput:
         return asdict(self)
 
 
+PRINTER_VELDEN = ("id", "naam", "prijs", "levensduur_uur", "watt", "gebruik_profiel", "uur_per_week", "jaren")
+
+
 @dataclass
 class Settings:
+    # Meerdere printers: lijst van {id, naam, prijs, levensduur_uur, watt, gebruik_profiel,
+    # uur_per_week, jaren}. Leeg = de oude losse velden hieronder vormen de enige printer.
+    printers: list = field(default_factory=list)
+    standaard_printer: str = ""         # id van de printer die bij een calculatie vooraf gekozen is
+    # Oude velden (één printer); worden alleen nog gebruikt als 'printers' leeg is
     printer_prijs: float = 500.0
     printer_levensduur_uur: float = 2800.0
     kwh_prijs: float = 0.35
@@ -83,11 +92,33 @@ class Settings:
     kleur_namen: dict = field(default_factory=dict)   # "#757575" -> "Ash Grey"
     btw_pct: float = 0.0
 
+    def alle_printers(self):
+        """Alle printers; zonder lijst wordt de oude enkele printer de eerste printer."""
+        lijst = [p for p in (self.printers or []) if isinstance(p, dict) and p.get("id")]
+        if lijst:
+            return lijst
+        return [{"id": "p1", "naam": self.printer_model or "Mijn printer", "prijs": self.printer_prijs,
+                 "levensduur_uur": self.printer_levensduur_uur, "watt": self.printer_watt,
+                 "gebruik_profiel": self.gebruik_profiel, "uur_per_week": self.gebruik_uur_per_week,
+                 "jaren": self.gebruik_jaren}]
+
+    def printer(self, pid=None):
+        """De printer met dit id, anders de standaardprinter, anders de eerste."""
+        lijst = self.alle_printers()
+        for want in (pid, self.standaard_printer):
+            for p in lijst:
+                if want and p.get("id") == want:
+                    return p
+        return lijst[0]
+
+    @staticmethod
+    def afschrijving_van(p):
+        lev = float(p.get("levensduur_uur") or 0)
+        return float(p.get("prijs") or 0) / (lev * 60.0) if lev > 0 else 0.0
+
     @property
-    def afschrijving_per_min(self):
-        if self.printer_levensduur_uur <= 0:
-            return 0.0
-        return self.printer_prijs / (self.printer_levensduur_uur * 60.0)
+    def afschrijving_per_min(self):                       # van de standaardprinter
+        return self.afschrijving_van(self.printer())
 
     def prijs_per_gram(self, filament_type):
         key = (filament_type or "").strip().lower()
@@ -109,6 +140,8 @@ class Settings:
 class CalcResult:
     stroom: float = 0.0          # per plaat
     stroom_kwh: float = 0.0      # per plaat
+    printer_id: str = ""
+    printer_naam: str = ""
     filament: float = 0.0        # per plaat (product, zonder afval)
     filament_afval: float = 0.0  # per plaat (purge / prime tower / prime line)
     gram_afval: float = 0.0
@@ -124,17 +157,20 @@ class CalcResult:
     onbekende_filamenten: list = field(default_factory=list)
 
 
-def machine_kosten(minutes, s: Settings):
-    """Stroom + afschrijving voor een aantal minuten printen."""
-    stroom = (minutes / 60.0) * (s.printer_watt / 1000.0) * s.kwh_prijs
-    afschr = minutes * s.afschrijving_per_min
+def machine_kosten(minutes, s: Settings, printer=None):
+    """Stroom + afschrijving voor een aantal minuten printen op een printer."""
+    p = printer or s.printer()
+    stroom = (minutes / 60.0) * (float(p.get("watt") or 0) / 1000.0) * s.kwh_prijs
+    afschr = minutes * s.afschrijving_van(p)
     return stroom, afschr
 
 
 def bereken(inp: CalcInput, s: Settings) -> CalcResult:
     r = CalcResult()
-    r.stroom, r.afschrijving = machine_kosten(inp.print_min, s)
-    r.stroom_kwh = (inp.print_min / 60.0) * (s.printer_watt / 1000.0)
+    p = s.printer(inp.printer_id)
+    r.printer_id, r.printer_naam = p.get("id", ""), p.get("naam", "")
+    r.stroom, r.afschrijving = machine_kosten(inp.print_min, s, p)
+    r.stroom_kwh = (inp.print_min / 60.0) * (float(p.get("watt") or 0) / 1000.0)
 
     for f in inp.filaments:
         ppg, known = s.prijs_per_gram(f.type)
@@ -155,7 +191,7 @@ def bereken(inp: CalcInput, s: Settings) -> CalcResult:
     r.per_stuk_print = r.plaat_totaal / stuks
 
     if inp.zelf_ontworpen:
-        t_stroom, t_afschr = machine_kosten(inp.testprint_min, s)
+        t_stroom, t_afschr = machine_kosten(inp.testprint_min, s, p)
         t_type = inp.testprint_type or (inp.filaments[0].type if inp.filaments else "")
         ppg, _ = s.prijs_per_gram(t_type)
         r.testprint_kosten = t_stroom + t_afschr + inp.testprint_gram * ppg

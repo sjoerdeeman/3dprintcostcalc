@@ -116,8 +116,10 @@ def nl_filter(x):
 
 @app.get("/api/settings")
 def get_settings():
-    return jsonify(settings=asdict(store.settings()), bedrijf=store.bedrijf(), app=store.app(),
-                   afschrijving_per_min=store.settings().afschrijving_per_min, version=VERSION)
+    s = store.settings()
+    return jsonify(settings=asdict(s), bedrijf=store.bedrijf(), app=store.app(),
+                   printers=s.alle_printers(), standaard_printer=s.printer().get("id"),
+                   afschrijving_per_min=s.afschrijving_per_min, version=VERSION)
 
 
 @app.post("/api/settings")
