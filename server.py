@@ -176,7 +176,7 @@ def save_colour_name():
     """Onthoud een kleurnaam voor een kleurcode (wordt aangeroepen vanuit de calculatie)."""
     d = body()
     hexcode = (d.get("kleur") or "").strip().upper()
-    if not re.fullmatch(r"#[0-9A-F]{6}", hexcode):
+    if not re.fullmatch(r"#[0-9A-F]{6}([0-9A-F]{2})?", hexcode):
         return jsonify(error="Ongeldige kleurcode"), 400
     with LOCK:
         s = store.settings()

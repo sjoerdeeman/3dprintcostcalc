@@ -64,7 +64,7 @@ function renderKleurTable() {
   if (!entries.length) tb.innerHTML = `<tr><td colspan="4" class="hint">Nog geen kleurnamen.</td></tr>`;
   entries.sort((a, b) => a[1].localeCompare(b[1])).forEach(([hex, naam]) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td><span class="swatch" style="background:${esc(hex)}"></span></td><td>${esc(hex)}</td>
+    tr.innerHTML = `<td><span class="swatch" style="--c:${esc(hex)}"></span></td><td>${esc(hex)}</td>
       <td><input value="${esc(naam)}"></td><td><button class="x" title="Verwijderen">✕</button></td>`;
     tr.dataset.hex = hex;
     $(".x", tr).onclick = () => tr.remove();
@@ -133,9 +133,10 @@ const calcFields = ["print_min", "stuks_per_plaat", "onderdelen_per_set", "foutm
 function addFilRow(type = "", gram = 0, kleur = "", kleurNaam = "", afval = false, merk = "") {
   const tr = document.createElement("tr");
   const first = type || Object.keys(state.settings?.filament_prijzen || { "PLA Basic": 0 })[0];
-  const hex = /^#[0-9a-fA-F]{6}$/.test(kleur) ? kleur.toUpperCase() : "";
+  // #RRGGBB of #RRGGBBAA (doorschijnend filament, bijv. PLA Translucent)
+  const hex = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(kleur) ? kleur.toUpperCase() : "";
   const naam = kleurNaam || (hex && (state.settings.kleur_namen || {})[hex]) || "";
-  tr.innerHTML = `<td>${hex ? `<span class="swatch" title="${hex}" style="background:${hex}"></span>` : ""}</td>
+  tr.innerHTML = `<td>${hex ? `<span class="swatch" title="${hex}" style="--c:${hex}"></span>` : ""}</td>
                   <td>${afval ? '<span class="tag afval">Afval</span>' : ""}<input class="f-naam" value="${esc(naam)}" placeholder="${hex ? esc(hex) + " – vul naam in" : "kleurnaam"}"${afval ? ' style="width:calc(100% - 52px);display:inline-block"' : ""}></td>
                   <td><input class="f-type" list="fil-names" value="${esc(first)}">${merk ? `<div class="f-merk">${esc(merk)}</div>` : ""}</td>
                   <td><input class="f-gram" type="number" step="0.01" min="0" value="${gram}"></td>
@@ -376,10 +377,10 @@ function renderObjecten(objs, afval) {
   $("#obj-table tbody").innerHTML = sliceObjecten.map(o => `
     <tr><td style="width:30px">${enkel ? "" : `<input type="checkbox" value="${esc(o.id)}">`}</td>
       <td>${esc(o.naam)}</td>
-      <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
+      <td>${o.filamenten.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="--c:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
       <td class="r">${gram2(o.gram)}</td></tr>`).join("") +
     ((afval || []).length ? `<tr class="afval-row"><td></td><td>Afval: ${afvalLabel(afval)}</td>
-      <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="background:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
+      <td>${afval.map(r => `<span class="swatch" title="${esc(r.kleur || "")} ${esc(r.gram)} g" style="--c:${esc(r.kleur || "#ccc")}"></span>`).join(" ")}</td>
       <td class="r">${gram2(afval.reduce((a, r) => a + (r.gram || 0), 0))}</td></tr>` : "") +
     // Totaal van de hele plaat (objecten + afval), zoals 'Total' in Bambu Studio
     `<tr class="totaal-row"><td></td><td>Totaal plaat</td><td></td>
