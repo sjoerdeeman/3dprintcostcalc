@@ -114,6 +114,10 @@ def parse_gcode(path):
     # de volgende objectmarkering.
     re_obj_pause = re.compile(r"^(M620 [SM]|;\s*(CHANGE_LAYER|LAYER_CHANGE|WIPE_TOWER_START|"
                               r"FEATURE:\s*(Prime|Wipe) tower))", re.I)
+    # Bambu labelt elk stuk G-code met '; FEATURE: ...'. 'Custom' is de vaste G-code van de
+    # printer (o.a. nozzle schoonspuiten); die telt Bambu Studio niet mee in het verbruik.
+    re_feature = re.compile(r"^;\s*FEATURE:\s*(.+)$", re.I)
+    feature = None
     re_obj_stop = re.compile(r"(stop printing object|EXCLUDE_OBJECT_END)", re.I)
     re_obj_define = re.compile(r"EXCLUDE_OBJECT_DEFINE\s+NAME=['\"]?([^'\"\s]+)", re.I)
 
@@ -148,6 +152,10 @@ def parse_gcode(path):
                 obj = None
 
             if line.startswith(";"):
+                mf = re_feature.match(line)
+                if mf:
+                    feature = mf.group(1).strip().lower()
+                    continue
                 if "HEADER_BLOCK_START" in line:
                     in_header = True
                     continue
@@ -209,6 +217,8 @@ def parse_gcode(path):
                         terug = min(retracted[tool], delta)      # unretract: niet meetellen
                         retracted[tool] -= terug
                         delta -= terug
+                    if feature == "custom":
+                        continue
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
                         key = obj if obj is not None else "_overig"
@@ -420,6 +430,20 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
     used_slots = []
     if h("filament"):
         used_slots = [int(x) - 1 for x in split_list(h("filament")) if x.isdigit()]
+
+    # Bambu zet het verbruik per gebruikt filament in de header, in de volgorde van
+    # '; filament: 1,3', bijv. '; total filament weight [g] : 5.69,0.66'
+    def per_slot(key):
+        vals = [to_float(x) for x in split_list(h(key))] if h(key) else []
+        if not vals or not used_slots or len(vals) != len(used_slots):
+            return {}
+        return {slot: v for slot, v in zip(used_slots, vals) if v is not None}
+
+    hdr_g, hdr_mm = per_slot("total filament weight [g]"), per_slot("total filament length [mm]")
+    if not any(used_g) and hdr_g:
+        used_g = [hdr_g.get(i) for i in range(max(hdr_g) + 1)]
+    if not any(used_mm) and hdr_mm:
+        used_mm = [hdr_mm.get(i) for i in range(max(hdr_mm) + 1)]
     if not used_slots:
         used_slots = sorted(extruded_mm) or sorted(i for i, g in enumerate(used_g) if g)
 
@@ -449,7 +473,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
             "bron_verbruik": source,
         })
 
-    total_g = to_float(h("total filament weight [g]"))
+    total_g = to_float(h("total filament weight [g]")) if len(hdr_g) <= 1 else round(sum(hdr_g.values()), 2)
 
     # Zelf berekend verbruik gelijktrekken met wat Bambu Studio rapporteert: per filament als
     # de slicer dat geeft, anders met het totaal uit de header. Kleine verschillen (dichtheid,
@@ -476,7 +500,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
     if total_g is None and filaments:
         total_g = round(sum(f["gram"] or 0 for f in filaments), 2)
 
-    total_len = to_float(h("total filament length [mm]"))
+    total_len = to_float(h("total filament length [mm]")) if len(hdr_mm) <= 1 else sum(hdr_mm.values())
 
     # ---- verbruik per object
     def mm_to_g(i, mm):
