@@ -1,7 +1,8 @@
 .git
 .github
 data
-tools
+tools/*
+!tools/bambu_export.py
 __pycache__
 *.db
 README.md
