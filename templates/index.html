@@ -233,6 +233,8 @@
       <div class="card">
         <h2>Kosten</h2>
         <div class="grid2">
+          <label>Printer <select id="s-printer_model"></select></label>
+          <label>Gebruik <select id="s-gebruik_profiel"></select></label>
           <label>Aanschafprijs printer (€) <input id="s-printer_prijs" type="number" step="0.01"></label>
           <label>Verwachte levensduur (uur) <input id="s-printer_levensduur_uur" type="number"></label>
           <label>Stroomprijs per kWh (€) <input id="s-kwh_prijs" type="number" step="0.001"></label>
@@ -240,6 +242,7 @@
           <label>BTW % (0 = geen btw) <input id="s-btw_pct" type="number" step="0.1"></label>
           <label>Prijs onbekend filament (€/kg) <input id="s-standaard_filament_prijs" type="number" step="0.01"></label>
         </div>
+        <p class="hint" id="s-printer-uitleg"></p>
         <p class="hint">Afschrijving per minuut: <b id="s-afschr"></b></p>
       </div>
       <div class="card">

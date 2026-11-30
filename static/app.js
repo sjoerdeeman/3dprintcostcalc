@@ -38,16 +38,65 @@ function showTab(name) {
 }
 
 // ====================================================================== instellingen
+// Printerlijst (static/printers.json): verbruik en technische levensduur per model, en
+// gebruiksprofielen (uren per week, afschrijvingsjaren) om de levensduur uit te rekenen.
+let PRINTERS = null;
+async function loadPrinters() {
+  if (PRINTERS) return PRINTERS;
+  try { PRINTERS = await (await fetch("/static/printers.json?v=" + (window.APP_VERSION || ""))).json(); }
+  catch { PRINTERS = { printers: [], gebruik: {} }; }
+  const merken = [...new Set(PRINTERS.printers.map(p => p.merk))];
+  $("#s-printer_model").innerHTML = `<option value="">Eigen printer (zelf invullen)</option>` +
+    merken.map(m => `<optgroup label="${esc(m)}">` + PRINTERS.printers.filter(p => p.merk === m)
+      .map(p => `<option value="${esc(p.merk + " " + p.model)}">${esc(p.merk + " " + p.model)}</option>`).join("") + `</optgroup>`).join("");
+  $("#s-gebruik_profiel").innerHTML = `<option value="">Zelf invullen</option>` +
+    Object.entries(PRINTERS.gebruik).map(([k, g]) => `<option value="${k}">${esc(g.label)}</option>`).join("");
+  return PRINTERS;
+}
+function gekozenPrinter() {
+  return (PRINTERS?.printers || []).find(p => p.merk + " " + p.model === $("#s-printer_model").value) || null;
+}
+function printerUitleg() {
+  const p = gekozenPrinter(), g = PRINTERS?.gebruik?.[$("#s-gebruik_profiel").value];
+  const delen = [];
+  if (p) delen.push(`${p.merk} ${p.model}: gemiddeld ± ${p.watt} W tijdens printen, technisch ± ${p.max_uur.toLocaleString("nl-NL")} printuren.`);
+  if (g) {
+    const uur = g.uur_per_week * 52 * g.jaren;
+    delen.push(`Levensduur: ${g.uur_per_week} uur/week × 52 weken × ${g.jaren} jaar = ${uur.toLocaleString("nl-NL")} uur` +
+               (p && p.max_uur < uur ? `, maar de printer gaat technisch ± ${p.max_uur.toLocaleString("nl-NL")} uur mee, dus dat wordt het.` : "."));
+  }
+  $("#s-printer-uitleg").textContent = delen.join(" ") + (delen.length ? " Dit zijn schattingen; je kunt de waarden zelf aanpassen." : "");
+  const prijs = num($("#s-printer_prijs").value), lev = num($("#s-printer_levensduur_uur").value);
+  $("#s-afschr").textContent = "€ " + (lev > 0 ? prijs / (lev * 60) : 0).toFixed(4).replace(".", ",");
+}
+function printerAutoVullen() {
+  const p = gekozenPrinter(), g = PRINTERS?.gebruik?.[$("#s-gebruik_profiel").value];
+  if (p) $("#s-printer_watt").value = p.watt;
+  if (g) {
+    let uur = g.uur_per_week * 52 * g.jaren;
+    if (p) uur = Math.min(uur, p.max_uur);
+    $("#s-printer_levensduur_uur").value = uur;
+  }
+  printerUitleg();
+}
+$("#s-printer_model").addEventListener("change", printerAutoVullen);
+$("#s-gebruik_profiel").addEventListener("change", printerAutoVullen);
+["#s-printer_prijs", "#s-printer_levensduur_uur"].forEach(id => $(id).addEventListener("input", printerUitleg));
+
 async function loadSettings() {
   const j = await api("GET", "/api/settings");
   Object.assign(state, { settings: j.settings, bedrijf: j.bedrijf, app: j.app });
   const s = j.settings;
   for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
     $("#s-" + k).value = s[k];
+  await loadPrinters();
+  $("#s-printer_model").value = s.printer_model || "";
+  $("#s-gebruik_profiel").value = s.gebruik_profiel || "";
   for (const k of ["offerte_geldig_dagen", "betaaltermijn_dagen", "offerte_prefix", "factuur_prefix"])
     $("#a-" + k).value = j.app[k];
   $$("[data-b]").forEach(i => i.value = j.bedrijf[i.dataset.b] || "");
   $("#s-afschr").textContent = "€ " + j.afschrijving_per_min.toFixed(4).replace(".", ",");
+  printerUitleg();
   const fp = $("#filprice-table tbody"); fp.innerHTML = "";
   Object.entries(s.filament_prijzen).forEach(([n, p]) => addPairRow(fp, n, p));
   renderKleurTable();
@@ -95,6 +144,8 @@ $("#settings-save").onclick = async () => {
   const s = { ...state.settings };
   for (const k of ["printer_prijs", "printer_levensduur_uur", "kwh_prijs", "printer_watt", "btw_pct", "standaard_filament_prijs"])
     s[k] = num($("#s-" + k).value);
+  s.printer_model = $("#s-printer_model").value;
+  s.gebruik_profiel = $("#s-gebruik_profiel").value;
   s.filament_prijzen = {};
   $$("#filprice-table tbody tr").forEach(tr => {
     const [n, p] = $$("input", tr).map(i => i.value);

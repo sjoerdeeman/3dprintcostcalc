@@ -69,6 +69,8 @@ class Settings:
     printer_levensduur_uur: float = 2800.0
     kwh_prijs: float = 0.35
     printer_watt: float = 150.0
+    printer_model: str = ""             # bijv. "Bambu Lab P1S" (uit static/printers.json), "" = eigen invoer
+    gebruik_profiel: str = ""           # "hobby", "klein", "middel" of "" (levensduur zelf ingevuld)
     # foutmarge-staffel op gewicht per plaat (gram): (tot en met gram, %)
     foutmarge_staffel: list = field(default_factory=lambda: [[500, 20.0], [1000, 30.0], [999999, 40.0]])
     filament_prijzen: dict = field(default_factory=lambda: {
