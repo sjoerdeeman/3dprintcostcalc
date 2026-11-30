@@ -148,6 +148,10 @@ def main():
             tot = [a + b for a, b in zip(tot, vals)]
             print(f"   {slot:>8} " + " ".join(f"{x:7.2f}g" for x in vals))
         print(f"   {'Total':>8} " + " ".join(f"{x:7.2f}g" for x in tot))
+        print("   Purged berekend via:", rec.get("purged_bron"), "| wissels:",
+              [f"{a + 1}->{b + 1}" for a, b in o.get("wissels", [])])
+        print("   flush_volumes_matrix:", c.get("flush_volumes_matrix"), "| flush_multiplier:",
+              c.get("flush_multiplier"))
         for ob in rec.get("objecten", []):
             print(f"   object: {ob['naam']}  {ob['gram']} g")
     except Exception as ex:

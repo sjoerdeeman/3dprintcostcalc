@@ -102,6 +102,7 @@ def parse_gcode(path):
     # geen losse retract/unretract/doorspoel-bewegingen. Model per object, Prime tower apart;
     # 'Purged' = header-totaal - model - tower.
     tower_mm = {}             # tool -> mm in Prime tower
+    wissels = []              # (van, naar) per filamentwissel
 
     # Per object bijhouden (verschillende manieren waarop slicers objecten markeren)
     obj = None                                   # huidig object-id of -naam
@@ -208,6 +209,8 @@ def parse_gcode(path):
             if mt:
                 n = int(mt.group(1))
                 if n < 64:            # T255/T1000 enz. zijn speciale macro's
+                    if tool is not None and n != tool:
+                        wissels.append((tool, n))          # voor 'Purged' uit de flush-tabel
                     tool = n
                 continue
             if line.startswith("G92"):
@@ -243,7 +246,8 @@ def parse_gcode(path):
                     if delta > 0 and tool is not None:
                         extruded_mm[tool] = extruded_mm.get(tool, 0.0) + delta
 
-    objects = {"per_obj": per_obj, "tower": tower_mm, "names": obj_names, "markers": markers,
+    objects = {"per_obj": per_obj, "tower": tower_mm, "wissels": wissels,
+               "names": obj_names, "markers": markers,
                "names_from_files": names_from_neighbours(path)}
     return header, config, extruded_mm, objects
 
@@ -536,14 +540,46 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
                              "gram": round(sum(r["gram"] for r in rows), 2)})
         objecten.sort(key=lambda o: -o["gram"])
 
-        # Afval per filament: tower uit de G-code, purged = totaal - model - tower
+        # Afval per filament. Tower: uit de G-code. Purged: zoals Bambu Studio uit de
+        # flush-tabel (flush_volumes_matrix, mm3 per wissel van -> naar, x flush_multiplier),
+        # toegerekend aan het nieuwe filament. Model = totaal - purged - tower.
         tower = {i: raw_g(i, mm) for i, mm in (objects.get("tower") or {}).items()}
-        for i in sorted(set(fil_by_slot) | set(model_g) | set(tower)):
+        slots = sorted(set(fil_by_slot) | set(model_g) | set(tower))
+        totaal = {}
+        for i in slots:
             tot = fil_by_slot.get(i, {}).get("gram")
-            if tot is None:
-                tot = raw_g(i, extruded_mm.get(i, 0.0))
+            totaal[i] = tot if tot is not None else raw_g(i, extruded_mm.get(i, 0.0))
+        matrix = [to_float(x) for x in split_list(config.get("flush_volumes_matrix"))]
+        n = int(round(math.sqrt(len(matrix)))) if matrix else 0
+        mult = to_float((split_list(config.get("flush_multiplier")) or ["1"])[0]) or 1.0
+        flush = None
+        if n and n * n == len(matrix) and None not in matrix and objects.get("wissels"):
+            flush = {}
+            for van, naar in objects["wissels"]:
+                if van < n and naar < n:
+                    vol = matrix[van * n + naar] * mult                       # mm3
+                    flush[naar] = flush.get(naar, 0.0) + vol / 1000.0 * (at(densities, naar) or 1.24)
+            # Alleen gebruiken als het klopt met het totaal (anders: rest-methode)
+            if any(flush.get(i, 0.0) + tower.get(i, 0.0) > totaal[i] + 0.02 for i in slots):
+                flush = None
+        purged_bron = "flush-tabel" if flush is not None else "rest (totaal - model - tower)"
+        if flush is not None:
+            # model per filament = totaal - purged - tower; objecten naar verhouding bijstellen
+            for i in slots:
+                doel = max(0.0, totaal[i] - flush.get(i, 0.0) - tower.get(i, 0.0))
+                if model_g.get(i, 0.0) > 0:
+                    f = doel / model_g[i]
+                    for o in objecten:
+                        for r in o["filamenten"]:
+                            if r["slot"] == i + 1:
+                                r["gram"] = round(r["gram"] * f, 2)
+                model_g[i] = doel
+            for o in objecten:
+                o["gram"] = round(sum(r["gram"] for r in o["filamenten"]), 2)
+        for i in slots:
+            tot = totaal[i]
             m, t = model_g.get(i, 0.0), tower.get(i, 0.0)
-            purge = max(0.0, tot - m - t)
+            purge = flush.get(i, 0.0) if flush is not None else max(0.0, tot - m - t)
             verbruik[str(i + 1)] = {"model": round(m, 2), "purged": round(purge, 2),
                                     "tower": round(t, 2), "totaal": round(tot, 2)}
             if purge + t >= 0.005:
@@ -564,6 +600,7 @@ def build_record(gcode_path, header, config, extruded_mm, objects=None):
         "lagen": int(h("total layer number")) if (h("total layer number") or "").isdigit() else None,
         "totaal_gram": total_g,
         "verbruik_per_filament": verbruik,     # zoals Bambu: model / purged / tower / totaal
+        "purged_bron": purged_bron if objecten else None,
         "totaal_meter": round(total_len / 1000.0, 3) if total_len else None,
         "totaal_cm3": to_float(h("total filament volume [cm^3]")),
         "filamenten": filaments,
